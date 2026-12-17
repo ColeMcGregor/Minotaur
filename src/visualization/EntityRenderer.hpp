@@ -4,8 +4,10 @@
 
 #include "raylib.h"
 
+#include "simulation/CellPos.hpp"
 #include "simulation/EntityRecord.hpp"
 #include "visualization/MazeRenderer.hpp"
+#include "visualization/ShaderRenderer.hpp"
 
 namespace minotaur::visualization {
 
@@ -29,7 +31,9 @@ public:
     void drawEntities(
         const std::vector<simulation::EntityRecord>& entities,
         int originX,
-        int originY
+        int originY,
+        const simulation::CellPos& viewPos,
+        const LanternConfig& lantern
     ) const;
 
 private:

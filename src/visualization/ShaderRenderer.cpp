@@ -2,7 +2,6 @@
 
 #include "raylib.h"
 #include "visualization/MazeRenderer.hpp"
-#include <cmath>
 
 namespace minotaur::visualization {
 
@@ -30,30 +29,26 @@ void ShaderRenderer::draw(
 
             const int dx = x - playerPos.x;
             const int dy = y - playerPos.y;
-            const float dist = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+            const LanternShade shade = lanternShade(dx, dy, config);
 
-            if (dist <= config.clearRadius)
+            if (shade == LanternShade::Clear)
             {
                 continue;
             }
 
             const int px = originX + x * MazeRenderer::CELL_SIZE;
             const int py = originY + y * MazeRenderer::CELL_SIZE;
+            const unsigned char alpha = (shade == LanternShade::Dim)
+                ? config.dimAlpha
+                : config.darkAlpha;
 
-            if (dist <= config.dimRadius)
-            {
-                DrawRectangle(px, py,
-                    MazeRenderer::CELL_SIZE,
-                    MazeRenderer::CELL_SIZE,
-                    Color{0, 0, 0, config.dimAlpha});
-            }
-            else
-            {
-                DrawRectangle(px, py,
-                    MazeRenderer::CELL_SIZE,
-                    MazeRenderer::CELL_SIZE,
-                    Color{0, 0, 0, config.darkAlpha});
-            }
+            DrawRectangle(
+                px,
+                py,
+                MazeRenderer::CELL_SIZE,
+                MazeRenderer::CELL_SIZE,
+                Color{0, 0, 0, alpha}
+            );
         }
     }
 }

@@ -64,11 +64,11 @@ namespace
 EntityRenderer::EntityRenderer()
 {
     playerTexture_ = LoadTexture("src/assets/Rogue.png");
-    minotaurTexture_ = LoadTexture("src/assets/Minotaur.png");
+    minotaurTexture_ = LoadTexture("src/assets/Minotuar.png");
     chestTexture_ = LoadTexture("src/assets/Chest.png");
     enterStairTexture_ = LoadTexture("src/assets/Stairs_Entrance.png");
     exitStairTexture_ = LoadTexture("src/assets/Stairs_Exit.png");
-    knightTexture_ = LoadTexture("src/assets/Knight.png");
+    knightTexture_ = LoadTexture("src/assets/DarkKnight.png");
 
     SetTextureFilter(playerTexture_, TEXTURE_FILTER_POINT);
     SetTextureFilter(minotaurTexture_, TEXTURE_FILTER_POINT);
@@ -91,7 +91,9 @@ EntityRenderer::~EntityRenderer()
 void EntityRenderer::drawEntities(
     const std::vector<EntityRecord>& entities,
     int originX,
-    int originY
+    int originY,
+    const CellPos& viewPos,
+    const LanternConfig& lantern
 ) const
 {
     for (const EntityRecord& entity : entities)
@@ -99,6 +101,17 @@ void EntityRenderer::drawEntities(
         if (!entity.active)
         {
             continue;
+        }
+
+        if (entity.kind != EntityKind::Player)
+        {
+            const int dx = entity.pos.x - viewPos.x;
+            const int dy = entity.pos.y - viewPos.y;
+
+            if (lanternShade(dx, dy, lantern) == LanternShade::Dark)
+            {
+                continue;
+            }
         }
 
         drawEntity(entity, originX, originY);
