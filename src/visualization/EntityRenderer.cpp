@@ -29,6 +29,60 @@ namespace
             || entity.kind == EntityKind::ExitStair;
     }
 
+    bool isFloorItem(EntityKind kind)
+    {
+        return kind == EntityKind::Potion
+            || kind == EntityKind::PhaseStone
+            || kind == EntityKind::EnchantedHammer
+            || kind == EntityKind::JerichoHorn;
+    }
+
+    Color itemColor(EntityKind kind)
+    {
+        switch (kind)
+        {
+            case EntityKind::Potion:
+                return Color{180, 40, 40, 255};
+            case EntityKind::PhaseStone:
+                return Color{70, 170, 210, 255};
+            case EntityKind::EnchantedHammer:
+                return Color{150, 100, 45, 255};
+            case EntityKind::JerichoHorn:
+                return Color{210, 175, 55, 255};
+            default:
+                return Color{200, 200, 200, 255};
+        }
+    }
+
+    const char* itemMark(EntityKind kind)
+    {
+        switch (kind)
+        {
+            case EntityKind::Potion:
+                return "P";
+            case EntityKind::PhaseStone:
+                return "S";
+            case EntityKind::EnchantedHammer:
+                return "H";
+            case EntityKind::JerichoHorn:
+                return "J";
+            default:
+                return "?";
+        }
+    }
+
+    void drawFloorItem(const EntityRecord& entity, int originX, int originY)
+    {
+        const int cellSize = MazeRenderer::CELL_SIZE;
+        const int baseX = originX + entity.pos.x * cellSize;
+        const int baseY = originY + entity.pos.y * cellSize;
+        const int inset = 10;
+        const int size = cellSize - inset * 2;
+
+        DrawRectangle(baseX + inset, baseY + inset, size, size, itemColor(entity.kind));
+        DrawText(itemMark(entity.kind), baseX + inset + 8, baseY + inset + 4, 20, RAYWHITE);
+    }
+
     void drawTextureScaled(
         const Texture2D& texture,
         int x,
@@ -124,6 +178,12 @@ void EntityRenderer::drawEntity(
         int originY
     ) const
     {
+        if (isFloorItem(entity.kind))
+        {
+            drawFloorItem(entity, originX, originY);
+            return;
+        }
+
         const Texture2D* texture = textureFor(entity);
 
         if (texture == nullptr)

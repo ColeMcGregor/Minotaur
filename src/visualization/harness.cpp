@@ -20,6 +20,7 @@
 #include "visualization/MazePanel.hpp"
 #include "visualization/MazeRenderer.hpp"
 
+#include "world/Cell.hpp"
 #include "world/MazeBuildConfig.hpp"
 #include "world/MazeStep.hpp"
 #include "world/MazeStepPrinter.hpp"
@@ -39,6 +40,15 @@ namespace
     constexpr int MAZE_ORIGIN_X = MazePanel::PANEL_X + MazePanel::PANEL_WIDTH + 24;
     constexpr int MAZE_ORIGIN_Y = 24;
 
+    constexpr int POTION_FREE_STEPS = 4;
+
+    enum class WallPick
+    {
+        None,
+        Hammer,
+        Horn
+    };
+
     struct HarnessState
     {
         MazeBuildConfig draftConfig{};
@@ -53,9 +63,19 @@ namespace
 
         bool lost = false;
         bool minotaurChasing = false;
+        bool hasLastKnown = false;
+        CellPos lastKnown{};
         bool hasMinotaurPrevious = false;
         CellPos minotaurPrevious{};
         std::vector<unsigned char> minotaurVisited{};
+
+        bool hasPotion = false;
+        bool hasPhaseStone = false;
+        bool hasHammer = false;
+        bool hasHorn = false;
+        bool phaseArmed = false;
+        int potionStepsRemaining = 0;
+        WallPick wallPick = WallPick::None;
     };
 
     bool validateDraftConfig(const MazeBuildConfig& config, std::string& outError)
@@ -134,12 +154,65 @@ namespace
         return false;
     }
 
+    bool isFloorItem(minotaur::EntityKind kind)
+    {
+        return kind == minotaur::EntityKind::Potion
+            || kind == minotaur::EntityKind::PhaseStone
+            || kind == minotaur::EntityKind::EnchantedHammer
+            || kind == minotaur::EntityKind::JerichoHorn;
+    }
+
+    bool wallIsClosed(const Cell& cell, Direction direction)
+    {
+        switch (direction)
+        {
+            case Direction::North: return cell.north;
+            case Direction::East:  return cell.east;
+            case Direction::South: return cell.south;
+            case Direction::West:  return cell.west;
+        }
+
+        return true;
+    }
+
+    const char* directionName(Direction direction)
+    {
+        switch (direction)
+        {
+            case Direction::North: return "north";
+            case Direction::East:  return "east";
+            case Direction::South: return "south";
+            case Direction::West:  return "west";
+        }
+
+        return "south";
+    }
+
+    void clearHeldItems(HarnessState& state)
+    {
+        state.hasPotion = false;
+        state.hasPhaseStone = false;
+        state.hasHammer = false;
+        state.hasHorn = false;
+        state.phaseArmed = false;
+        state.potionStepsRemaining = 0;
+        state.wallPick = WallPick::None;
+    }
+
+    void resetMinotaurSearch(HarnessState& state)
+    {
+        state.minotaurChasing = false;
+        state.hasLastKnown = false;
+        state.lastKnown = {};
+        state.hasMinotaurPrevious = false;
+        state.minotaurPrevious = {};
+    }
+
     void resetRun(HarnessState& state)
     {
         state.lost = false;
-        state.minotaurChasing = false;
-        state.hasMinotaurPrevious = false;
-        state.minotaurPrevious = {};
+        resetMinotaurSearch(state);
+        clearHeldItems(state);
 
         const int width = state.activeSim.maze.width();
         const int height = state.activeSim.maze.height();
@@ -217,8 +290,8 @@ namespace
                 state.activeSim = SimState{};
                 state.hasGeneratedMaze = false;
                 state.lost = false;
-                state.minotaurChasing = false;
-                state.hasMinotaurPrevious = false;
+                resetMinotaurSearch(state);
+                clearHeldItems(state);
                 state.minotaurVisited.clear();
             }
 
@@ -312,15 +385,32 @@ namespace
             != LanternShade::Dark;
     }
 
-    // Shortest-path step. Direction order breaks ties; search is the only RNG user.
+    void rememberIfSeen(
+        HarnessState& state,
+        const CellPos& minotaurPos,
+        const CellPos& playerPos,
+        const LanternConfig& lantern
+    )
+    {
+        if (!minotaurSeesPlayer(minotaurPos, playerPos, lantern))
+        {
+            return;
+        }
+
+        state.minotaurChasing = true;
+        state.hasLastKnown = true;
+        state.lastKnown = playerPos;
+    }
+
+    // Shortest-path step toward the stored cell. Direction order breaks ties.
     bool chooseChaseStep(
         const MazeState& maze,
         const CellPos& from,
-        const CellPos& playerPos,
+        const CellPos& targetPos,
         CellPos& outPos
     )
     {
-        const std::vector<int> distances = MazeTraversal::distancesFrom(maze, playerPos.x, playerPos.y);
+        const std::vector<int> distances = MazeTraversal::distancesFrom(maze, targetPos.x, targetPos.y);
         const int here = MazeTraversal::distanceAt(distances, maze.width(), maze.height(), from.x, from.y);
 
         if (here == MazeTraversal::Unreachable || here <= 0)
@@ -465,7 +555,30 @@ namespace
     void loseRun(HarnessState& state)
     {
         state.lost = true;
+        state.wallPick = WallPick::None;
         state.statusText = "The Minotaur caught you.";
+    }
+
+    void finishChaseIfArrived(HarnessState& state, const CellPos& minotaurPos, const CellPos& playerPos)
+    {
+        if (!state.minotaurChasing || !state.hasLastKnown)
+        {
+            return;
+        }
+
+        if (minotaurPos != state.lastKnown)
+        {
+            return;
+        }
+
+        if (minotaurPos == playerPos)
+        {
+            return;
+        }
+
+        state.minotaurChasing = false;
+        state.hasLastKnown = false;
+        state.lastKnown = {};
     }
 
     void stepMinotaur(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern)
@@ -478,10 +591,7 @@ namespace
             return;
         }
 
-        if (!state.minotaurChasing && minotaurSeesPlayer(minotaur->pos, player->pos, lantern))
-        {
-            state.minotaurChasing = true;
-        }
+        rememberIfSeen(state, minotaur->pos, player->pos, lantern);
 
         if (minotaur->pos == player->pos)
         {
@@ -489,9 +599,11 @@ namespace
             return;
         }
 
+        finishChaseIfArrived(state, minotaur->pos, player->pos);
+
         CellPos next{};
-        const bool hasStep = state.minotaurChasing
-            ? chooseChaseStep(state.activeSim.maze, minotaur->pos, player->pos, next)
+        const bool hasStep = state.minotaurChasing && state.hasLastKnown
+            ? chooseChaseStep(state.activeSim.maze, minotaur->pos, state.lastKnown, next)
             : chooseSearchStep(state.activeSim.maze, minotaur->pos, state, rng, next);
 
         if (!hasStep)
@@ -505,15 +617,74 @@ namespace
         minotaur->pos = next;
         markMinotaurVisited(state, next);
 
+        rememberIfSeen(state, minotaur->pos, player->pos, lantern);
+
         if (minotaur->pos == player->pos)
         {
             loseRun(state);
+            return;
         }
+
+        finishChaseIfArrived(state, minotaur->pos, player->pos);
+    }
+
+    void pickupItemsAt(HarnessState& state, const CellPos& pos)
+    {
+        for (EntityRecord& entity : state.activeSim.entities)
+        {
+            if (!entity.active || entity.pos != pos || !isFloorItem(entity.kind))
+            {
+                continue;
+            }
+
+            entity.active = false;
+
+            switch (entity.kind)
+            {
+                case minotaur::EntityKind::Potion:
+                    state.hasPotion = true;
+                    state.statusText = "You picked up a Potion. Press 1 to drink it.";
+                    break;
+                case minotaur::EntityKind::PhaseStone:
+                    state.hasPhaseStone = true;
+                    state.statusText = "You picked up a Phase Stone. Press 2 to ready it.";
+                    break;
+                case minotaur::EntityKind::EnchantedHammer:
+                    state.hasHammer = true;
+                    state.statusText = "You picked up an Enchanted Hammer. Press 3 to use it.";
+                    break;
+                case minotaur::EntityKind::JerichoHorn:
+                    state.hasHorn = true;
+                    state.statusText = "You picked up a Jericho Horn. Press 4 to use it.";
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    void afterPlayerAction(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern)
+    {
+        if (state.potionStepsRemaining > 0)
+        {
+            --state.potionStepsRemaining;
+
+            if (state.potionStepsRemaining > 0)
+            {
+                state.statusText = "Potion: " + std::to_string(state.potionStepsRemaining)
+                    + " steps before the Minotaur moves.";
+                return;
+            }
+
+            state.statusText = "The potion fades. The Minotaur takes one step.";
+        }
+
+        stepMinotaur(state, rng, lantern);
     }
 
     void tryPlayerTurn(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern)
     {
-        if (state.lost || !state.hasGeneratedMaze)
+        if (state.lost || !state.hasGeneratedMaze || state.wallPick != WallPick::None)
         {
             return;
         }
@@ -532,20 +703,36 @@ namespace
 
         int nextX = 0;
         int nextY = 0;
-
-        if (!MazeTraversal::tryStep(
+        const bool stepped = state.phaseArmed
+            ? MazeTraversal::tryPhaseStep(
                 state.activeSim.maze,
                 player->pos.x,
                 player->pos.y,
                 direction,
                 nextX,
-                nextY))
+                nextY)
+            : MazeTraversal::tryStep(
+                state.activeSim.maze,
+                player->pos.x,
+                player->pos.y,
+                direction,
+                nextX,
+                nextY);
+
+        if (!stepped)
         {
             return;
         }
 
+        if (state.phaseArmed)
+        {
+            state.phaseArmed = false;
+            state.statusText = "The Phase Stone is spent. The wall stays closed.";
+        }
+
         player->facing = direction;
         player->pos = CellPos{nextX, nextY};
+        pickupItemsAt(state, player->pos);
 
         if (cellHasActiveKind(state.activeSim, player->pos, minotaur::EntityKind::ExitStair))
         {
@@ -553,7 +740,203 @@ namespace
             return;
         }
 
+        afterPlayerAction(state, rng, lantern);
+    }
+
+    void beginWallPick(HarnessState& state, WallPick pick)
+    {
+        state.wallPick = pick;
+        state.statusText = (pick == WallPick::Hammer)
+            ? "Hammer: choose an open side with arrows or WASD. Esc cancels."
+            : "Horn: choose a closed wall with arrows or WASD. Esc cancels.";
+    }
+
+    void applyWallPick(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern, Direction direction)
+    {
+        EntityRecord* player = findActiveKind(state.activeSim, minotaur::EntityKind::Player);
+        if (player == nullptr)
+        {
+            state.wallPick = WallPick::None;
+            return;
+        }
+
+        if (!state.activeSim.maze.hasCell(player->pos.x, player->pos.y))
+        {
+            state.wallPick = WallPick::None;
+            return;
+        }
+
+        const Cell& cell = state.activeSim.maze.cellAt(player->pos.x, player->pos.y);
+        const bool closed = wallIsClosed(cell, direction);
+
+        if (state.wallPick == WallPick::Hammer)
+        {
+            if (closed)
+            {
+                state.statusText = "That side is already closed. Choose an open side.";
+                return;
+            }
+
+            state.activeSim.maze.closeWall(player->pos.x, player->pos.y, direction);
+            state.hasHammer = false;
+            state.wallPick = WallPick::None;
+            resetMinotaurSearch(state);
+            state.statusText = std::string("You placed a wall to the ") + directionName(direction) + ".";
+        }
+        else if (state.wallPick == WallPick::Horn)
+        {
+            if (!closed)
+            {
+                state.statusText = "That side is already open. Choose a closed wall.";
+                return;
+            }
+
+            state.activeSim.maze.openWall(player->pos.x, player->pos.y, direction);
+            state.hasHorn = false;
+            state.wallPick = WallPick::None;
+            resetMinotaurSearch(state);
+            state.statusText = std::string("You removed the wall to the ") + directionName(direction) + ".";
+        }
+        else
+        {
+            state.wallPick = WallPick::None;
+            return;
+        }
+
+        if (state.potionStepsRemaining > 0)
+        {
+            return;
+        }
+
         stepMinotaur(state, rng, lantern);
+    }
+
+    void tryWallPick(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern)
+    {
+        if (state.lost || !state.hasGeneratedMaze || state.wallPick == WallPick::None)
+        {
+            return;
+        }
+
+        if (IsKeyPressed(KEY_ESCAPE))
+        {
+            state.wallPick = WallPick::None;
+            state.statusText = "Wall choice cancelled.";
+            return;
+        }
+
+        Direction direction = Direction::South;
+        if (!readMoveDirection(direction))
+        {
+            return;
+        }
+
+        applyWallPick(state, rng, lantern, direction);
+    }
+
+    void tryUseItem(HarnessState& state)
+    {
+        if (state.lost || !state.hasGeneratedMaze || state.wallPick != WallPick::None)
+        {
+            return;
+        }
+
+        if (IsKeyPressed(KEY_ONE) || IsKeyPressed(KEY_KP_1))
+        {
+            if (!state.hasPotion)
+            {
+                state.statusText = "You are not holding a Potion.";
+                return;
+            }
+
+            state.hasPotion = false;
+            state.potionStepsRemaining = POTION_FREE_STEPS;
+            state.statusText = "You drank the Potion. Take four steps before the Minotaur moves.";
+            return;
+        }
+
+        if (IsKeyPressed(KEY_TWO) || IsKeyPressed(KEY_KP_2))
+        {
+            if (!state.hasPhaseStone)
+            {
+                state.statusText = "You are not holding a Phase Stone.";
+                return;
+            }
+
+            state.hasPhaseStone = false;
+            state.phaseArmed = true;
+            state.statusText = "Phase Stone ready. The next step may cross one closed wall.";
+            return;
+        }
+
+        if (IsKeyPressed(KEY_THREE) || IsKeyPressed(KEY_KP_3))
+        {
+            if (!state.hasHammer)
+            {
+                state.statusText = "You are not holding an Enchanted Hammer.";
+                return;
+            }
+
+            beginWallPick(state, WallPick::Hammer);
+            return;
+        }
+
+        if (IsKeyPressed(KEY_FOUR) || IsKeyPressed(KEY_KP_4))
+        {
+            if (!state.hasHorn)
+            {
+                state.statusText = "You are not holding a Jericho Horn.";
+                return;
+            }
+
+            beginWallPick(state, WallPick::Horn);
+            return;
+        }
+    }
+
+    void drawHeldItems(const HarnessState& state)
+    {
+        const int x = MAZE_ORIGIN_X;
+        const int y = MAZE_ORIGIN_Y + state.activeSim.maze.height() * MazeRenderer::CELL_SIZE + 12;
+
+        std::string line = "Held:";
+        if (state.hasPotion)
+        {
+            line += "  [1] Potion";
+        }
+        if (state.hasPhaseStone)
+        {
+            line += "  [2] Phase Stone";
+        }
+        if (state.hasHammer)
+        {
+            line += "  [3] Enchanted Hammer";
+        }
+        if (state.hasHorn)
+        {
+            line += "  [4] Jericho Horn";
+        }
+        if (!state.hasPotion && !state.hasPhaseStone && !state.hasHammer && !state.hasHorn)
+        {
+            line += "  none";
+        }
+
+        DrawText(line.c_str(), x, y, 20, RAYWHITE);
+
+        if (state.phaseArmed)
+        {
+            DrawText("Phase Stone ready.", x, y + 24, 20, Color{70, 170, 210, 255});
+        }
+        else if (state.potionStepsRemaining > 0)
+        {
+            const std::string potionLine =
+                "Potion steps left: " + std::to_string(state.potionStepsRemaining);
+            DrawText(potionLine.c_str(), x, y + 24, 20, Color{180, 40, 40, 255});
+        }
+        else if (state.wallPick != WallPick::None)
+        {
+            DrawText("Choose a wall side with arrows or WASD.", x, y + 24, 20, Color{210, 175, 55, 255});
+        }
     }
 
     void drawLossBanner(const SimState& sim)
@@ -606,6 +989,8 @@ int main()
 
     while (!WindowShouldClose())
     {
+        tryWallPick(state, rng, lanternConfig);
+        tryUseItem(state);
         tryPlayerTurn(state, rng, lanternConfig);
 
         BeginDrawing();
@@ -633,6 +1018,8 @@ int main()
                     lanternConfig
                 );
             }
+
+            drawHeldItems(state);
         }
 
         const MazePanel::Result panelResult =

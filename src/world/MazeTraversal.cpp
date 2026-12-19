@@ -83,6 +83,55 @@ bool MazeTraversal::tryStep(
     return true;
 }
 
+bool MazeTraversal::tryPhaseStep(
+    const MazeState& maze,
+    int x,
+    int y,
+    Direction direction,
+    int& outX,
+    int& outY
+)
+{
+    if (!maze.hasCell(x, y))
+    {
+        return false;
+    }
+
+    int nextX = x;
+    int nextY = y;
+
+    switch (direction)
+    {
+        case Direction::North:
+            --nextY;
+            break;
+
+        case Direction::East:
+            ++nextX;
+            break;
+
+        case Direction::South:
+            ++nextY;
+            break;
+
+        case Direction::West:
+            --nextX;
+            break;
+
+        default:
+            return false;
+    }
+
+    if (!maze.hasCell(nextX, nextY))
+    {
+        return false;
+    }
+
+    outX = nextX;
+    outY = nextY;
+    return true;
+}
+
 std::vector<int> MazeTraversal::distancesFrom(const MazeState& maze, int startX, int startY)
 {
     const int width = maze.width();
