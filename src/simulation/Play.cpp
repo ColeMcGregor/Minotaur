@@ -15,73 +15,7 @@ using namespace minotaur::world;
 
 namespace
 {
-    constexpr int POTION_FREE_STEPS = 4;
     constexpr int TELEPORT_RANGE = 3;
-
-    EntityRecord* findActiveKind(SimState& sim, EntityKind kind)
-    {
-        for (EntityRecord& entity : sim.entities)
-        {
-            if (entity.active && entity.kind == kind)
-            {
-                return &entity;
-            }
-        }
-
-        return nullptr;
-    }
-
-    const EntityRecord* findActiveKind(const SimState& sim, EntityKind kind)
-    {
-        for (const EntityRecord& entity : sim.entities)
-        {
-            if (entity.active && entity.kind == kind)
-            {
-                return &entity;
-            }
-        }
-
-        return nullptr;
-    }
-
-    bool cellHasActiveKind(const SimState& sim, const CellPos& pos, EntityKind kind)
-    {
-        for (const EntityRecord& entity : sim.entities)
-        {
-            if (entity.active && entity.kind == kind && entity.pos == pos)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    bool isFloorItem(EntityKind kind)
-    {
-        return kind == EntityKind::Potion
-            || kind == EntityKind::PhaseStone
-            || kind == EntityKind::EnchantedHammer
-            || kind == EntityKind::JerichoHorn
-            || kind == EntityKind::CuriousLamp
-            || kind == EntityKind::SeersMirror
-            || kind == EntityKind::TeleportCharm
-            || kind == EntityKind::HasteAmulet
-            || kind == EntityKind::Compass;
-    }
-
-    bool wallIsClosed(const Cell& cell, Direction direction)
-    {
-        switch (direction)
-        {
-            case Direction::North: return cell.north;
-            case Direction::East:  return cell.east;
-            case Direction::South: return cell.south;
-            case Direction::West:  return cell.west;
-        }
-
-        return true;
-    }
 
     // Same rounded-square lantern test the harness used for Minotaur sight.
     // Walls are not consulted. Lamp bonuses are not applied.
@@ -114,7 +48,7 @@ namespace
         return true;
     }
 
-    bool minotaurHasVisited(const RunState& run, const MazeState& maze, const CellPos& pos)
+    bool minotaurHasVisited(const ChaseMemory& chase, const MazeState& maze, const CellPos& pos)
     {
         const int width = maze.width();
         const int height = maze.height();
@@ -128,29 +62,29 @@ namespace
             static_cast<std::size_t>(pos.y) * static_cast<std::size_t>(width)
             + static_cast<std::size_t>(pos.x);
 
-        if (index >= run.minotaurVisited.size())
+        if (index >= chase.visited.size())
         {
             return false;
         }
 
-        return run.minotaurVisited[index] != 0;
+        return chase.visited[index] != 0;
     }
 
-    void markMinotaurVisited(RunState& run, const MazeState& maze, const CellPos& pos)
+    void markMinotaurVisited(ChaseMemory& chase, const MazeState& maze, const CellPos& pos)
     {
         const int width = maze.width();
         const std::size_t index =
             static_cast<std::size_t>(pos.y) * static_cast<std::size_t>(width)
             + static_cast<std::size_t>(pos.x);
 
-        if (index < run.minotaurVisited.size())
+        if (index < chase.visited.size())
         {
-            run.minotaurVisited[index] = 1;
+            chase.visited[index] = 1;
         }
     }
 
     void rememberIfSeen(
-        RunState& run,
+        ChaseMemory& chase,
         const CellPos& minotaurPos,
         const CellPos& playerPos,
         const SightRadii& sight
@@ -161,9 +95,9 @@ namespace
             return;
         }
 
-        run.minotaurChasing = true;
-        run.hasLastKnown = true;
-        run.lastKnown = playerPos;
+        chase.chasing = true;
+        chase.hasLastKnown = true;
+        chase.lastKnown = playerPos;
     }
 
     bool chooseChaseStep(
@@ -219,7 +153,7 @@ namespace
     bool chooseSearchStep(
         const MazeState& maze,
         const CellPos& from,
-        const RunState& run,
+        const ChaseMemory& chase,
         RNG& rng,
         CellPos& outPos
     )
@@ -247,7 +181,7 @@ namespace
             const CellPos next{nextX, nextY};
             open.push_back(next);
 
-            if (!minotaurHasVisited(run, maze, next))
+            if (!minotaurHasVisited(chase, maze, next))
             {
                 unvisited.push_back(next);
             }
@@ -267,7 +201,7 @@ namespace
         {
             for (const CellPos& next : open)
             {
-                if (!run.hasMinotaurPrevious || next != run.minotaurPrevious)
+                if (!chase.hasPrevious || next != chase.previous)
                 {
                     choices.push_back(next);
                 }
@@ -314,14 +248,14 @@ namespace
         return Direction::West;
     }
 
-    void finishChaseIfArrived(RunState& run, const CellPos& minotaurPos, const CellPos& playerPos)
+    void finishChaseIfArrived(ChaseMemory& chase, const CellPos& minotaurPos, const CellPos& playerPos)
     {
-        if (!run.minotaurChasing || !run.hasLastKnown)
+        if (!chase.chasing || !chase.hasLastKnown)
         {
             return;
         }
 
-        if (minotaurPos != run.lastKnown)
+        if (minotaurPos != chase.lastKnown)
         {
             return;
         }
@@ -331,9 +265,9 @@ namespace
             return;
         }
 
-        run.minotaurChasing = false;
-        run.hasLastKnown = false;
-        run.lastKnown = {};
+        chase.chasing = false;
+        chase.hasLastKnown = false;
+        chase.lastKnown = {};
     }
 
     int teleportDistance(
@@ -357,7 +291,7 @@ namespace
                 break;
             }
 
-            if (cellHasActiveKind(sim, CellPos{nextX, nextY}, EntityKind::Minotaur))
+            if (sim.cellHasActiveKind(CellPos{nextX, nextY}, EntityKind::Minotaur))
             {
                 break;
             }
@@ -371,22 +305,37 @@ namespace
         return moved;
     }
 
-    bool holdingItem(const RunState& run, HeldItem item)
+    PlayerState* playerStateOf(SimState& sim)
     {
-        switch (item)
+        Entity* player = sim.findActiveKind(EntityKind::Player);
+        if (player == nullptr || !player->hasPlayerState)
         {
-            case HeldItem::Potion:     return run.hasPotion;
-            case HeldItem::PhaseStone: return run.hasPhaseStone;
-            case HeldItem::Hammer:     return run.hasHammer;
-            case HeldItem::Horn:       return run.hasHorn;
-            case HeldItem::Lamp:       return run.hasLamp;
-            case HeldItem::Mirror:     return run.hasMirror;
-            case HeldItem::Teleport:   return run.hasTeleport;
-            case HeldItem::Haste:      return run.hasHaste;
-            case HeldItem::Compass:    return run.hasCompass;
+            return nullptr;
         }
 
-        return false;
+        return &player->playerState;
+    }
+
+    const PlayerState* playerStateOf(const SimState& sim)
+    {
+        const Entity* player = sim.findActiveKind(EntityKind::Player);
+        if (player == nullptr || !player->hasPlayerState)
+        {
+            return nullptr;
+        }
+
+        return &player->playerState;
+    }
+
+    ChaseMemory* chaseOf(SimState& sim)
+    {
+        Entity* minotaur = sim.findActiveKind(EntityKind::Minotaur);
+        if (minotaur == nullptr || !minotaur->hasChase)
+        {
+            return nullptr;
+        }
+
+        return &minotaur->chase;
     }
 }
 
@@ -420,10 +369,7 @@ GenerateResult Play::generate(
             steps.clear();
             sim = SimState{};
             hasGeneratedMaze = false;
-            run.lost = false;
-            resetMinotaurSearch();
-            clearHeldItems();
-            run.minotaurVisited.clear();
+            lost = false;
         }
 
         result.ok = false;
@@ -442,12 +388,13 @@ MoveResult Play::tryPlayerMove(
     MoveResult result;
     result.direction = direction;
 
-    if (run.lost || !hasGeneratedMaze || run.wallPick != WallPick::None)
+    PlayerState* state = playerStateOf(sim);
+    if (lost || !hasGeneratedMaze || state == nullptr || state->wallPick != WallPick::None)
     {
         return result;
     }
 
-    EntityRecord* player = findActiveKind(sim, EntityKind::Player);
+    Entity* player = sim.findActiveKind(EntityKind::Player);
     if (player == nullptr)
     {
         return result;
@@ -455,12 +402,12 @@ MoveResult Play::tryPlayerMove(
 
     result.attempted = true;
 
-    if (run.teleportArmed && !run.phaseArmed)
+    if (state->teleportArmed && !state->phaseArmed)
     {
-        run.teleportArmed = false;
+        state->teleportArmed = false;
 
-        CellPos landing = player->pos;
-        const int moved = teleportDistance(sim, player->pos, direction, landing);
+        CellPos landing = player->position.cell;
+        const int moved = teleportDistance(sim, player->position.cell, direction, landing);
 
         if (moved <= 0)
         {
@@ -468,25 +415,25 @@ MoveResult Play::tryPlayerMove(
             return result;
         }
 
-        if (run.seerActive)
+        if (state->seerActive)
         {
-            run.seerActive = false;
+            state->seerActive = false;
             result.seerEnded = true;
         }
 
-        if (run.compassActive)
+        if (state->compassActive)
         {
-            run.compassActive = false;
+            state->compassActive = false;
             result.compassEnded = true;
         }
 
-        player->facing = direction;
-        player->pos = landing;
+        player->position.facing = direction;
+        player->position.cell = landing;
         result.teleported = true;
         result.teleportMoved = moved;
-        pickupItemsAt(player->pos, result.pickup);
+        ItemUse::pickupAt(sim, player->position.cell, result.pickup);
 
-        if (cellHasActiveKind(sim, player->pos, EntityKind::ExitStair))
+        if (sim.cellHasActiveKind(player->position.cell, EntityKind::ExitStair))
         {
             const GenerateResult generated = generate(activeConfig, rng, true);
             result.escaped = generated.ok;
@@ -501,18 +448,18 @@ MoveResult Play::tryPlayerMove(
 
     int nextX = 0;
     int nextY = 0;
-    const bool stepped = run.phaseArmed
+    const bool stepped = state->phaseArmed
         ? MazeTraversal::tryPhaseStep(
             sim.maze,
-            player->pos.x,
-            player->pos.y,
+            player->position.cell.x,
+            player->position.cell.y,
             direction,
             nextX,
             nextY)
         : MazeTraversal::tryStep(
             sim.maze,
-            player->pos.x,
-            player->pos.y,
+            player->position.cell.x,
+            player->position.cell.y,
             direction,
             nextX,
             nextY);
@@ -523,29 +470,29 @@ MoveResult Play::tryPlayerMove(
         return result;
     }
 
-    if (run.seerActive)
+    if (state->seerActive)
     {
-        run.seerActive = false;
+        state->seerActive = false;
         result.seerEnded = true;
     }
 
-    if (run.compassActive)
+    if (state->compassActive)
     {
-        run.compassActive = false;
+        state->compassActive = false;
         result.compassEnded = true;
     }
 
-    if (run.phaseArmed)
+    if (state->phaseArmed)
     {
-        run.phaseArmed = false;
+        state->phaseArmed = false;
         result.phaseSpent = true;
     }
 
-    player->facing = direction;
-    player->pos = CellPos{nextX, nextY};
-    pickupItemsAt(player->pos, result.pickup);
+    player->position.facing = direction;
+    player->position.cell = CellPos{nextX, nextY};
+    ItemUse::pickupAt(sim, player->position.cell, result.pickup);
 
-    if (cellHasActiveKind(sim, player->pos, EntityKind::ExitStair))
+    if (sim.cellHasActiveKind(player->position.cell, EntityKind::ExitStair))
     {
         const GenerateResult generated = generate(activeConfig, rng, true);
         result.escaped = generated.ok;
@@ -563,94 +510,22 @@ UseItemResult Play::tryUseItem(HeldItem item)
     UseItemResult result;
     result.item = item;
 
-    if (run.lost || !hasGeneratedMaze || run.wallPick != WallPick::None)
+    if (lost || !hasGeneratedMaze || currentWallPick() != WallPick::None)
     {
         return result;
     }
 
-    if (!holdingItem(run, item))
-    {
-        result.outcome = UseItemOutcome::NotHolding;
-        return result;
-    }
-
-    switch (item)
-    {
-        case HeldItem::Potion:
-            run.hasPotion = false;
-            run.potionStepsRemaining = POTION_FREE_STEPS;
-            result.outcome = UseItemOutcome::Used;
-            return result;
-
-        case HeldItem::PhaseStone:
-            run.hasPhaseStone = false;
-            run.phaseArmed = true;
-            result.outcome = UseItemOutcome::Used;
-            return result;
-
-        case HeldItem::Hammer:
-            run.wallPick = WallPick::Hammer;
-            result.outcome = UseItemOutcome::BeganWallPick;
-            return result;
-
-        case HeldItem::Horn:
-            run.wallPick = WallPick::Horn;
-            result.outcome = UseItemOutcome::BeganWallPick;
-            return result;
-
-        case HeldItem::Lamp:
-            run.hasLamp = false;
-            run.lanternClearBonus += 1;
-            run.lanternDimBonus += 1;
-            result.outcome = UseItemOutcome::Used;
-            return result;
-
-        case HeldItem::Mirror:
-            run.hasMirror = false;
-            run.seerActive = true;
-            result.outcome = UseItemOutcome::Used;
-            return result;
-
-        case HeldItem::Teleport:
-            run.hasTeleport = false;
-            run.teleportArmed = true;
-            result.teleportAfterPhase = run.phaseArmed;
-            result.outcome = UseItemOutcome::Used;
-            return result;
-
-        case HeldItem::Compass:
-            run.hasCompass = false;
-            run.compassActive = true;
-            result.outcome = UseItemOutcome::Used;
-            return result;
-
-        case HeldItem::Haste:
-            run.hasHaste = false;
-
-            if (run.hasteActive)
-            {
-                result.outcome = UseItemOutcome::HasteAlreadyActive;
-                return result;
-            }
-
-            run.hasteActive = true;
-            run.hasteStepsInPair = 0;
-            result.hasteDuringPotion = run.potionStepsRemaining > 0;
-            result.outcome = UseItemOutcome::Used;
-            return result;
-    }
-
-    return result;
+    return ItemUse::tryUse(sim, item);
 }
 
 void Play::cancelWallPick()
 {
-    if (run.lost || !hasGeneratedMaze || run.wallPick == WallPick::None)
+    if (lost || !hasGeneratedMaze || currentWallPick() == WallPick::None)
     {
         return;
     }
 
-    run.wallPick = WallPick::None;
+    ItemUse::cancelWallPick(sim);
 }
 
 WallPickResult Play::applyWallPick(
@@ -661,274 +536,197 @@ WallPickResult Play::applyWallPick(
 {
     WallPickResult result;
     result.direction = direction;
-    result.pick = run.wallPick;
+    result.pick = currentWallPick();
 
-    if (run.lost || !hasGeneratedMaze || run.wallPick == WallPick::None)
+    if (lost || !hasGeneratedMaze || result.pick == WallPick::None)
     {
         return result;
     }
 
-    EntityRecord* player = findActiveKind(sim, EntityKind::Player);
-    if (player == nullptr)
+    const WallApplyResult applied = ItemUse::applyWallPick(sim, direction);
+    result.outcome = applied.outcome;
+    result.pick = applied.pick;
+    result.direction = applied.direction;
+
+    if (applied.outcome != WallPickOutcome::Applied)
     {
-        run.wallPick = WallPick::None;
         return result;
     }
 
-    if (!sim.maze.hasCell(player->pos.x, player->pos.y))
-    {
-        run.wallPick = WallPick::None;
-        return result;
-    }
+    resetMinotaurSearch();
 
-    const Cell& cell = sim.maze.cellAt(player->pos.x, player->pos.y);
-    const bool closed = wallIsClosed(cell, direction);
-
-    if (run.wallPick == WallPick::Hammer)
-    {
-        if (closed)
-        {
-            result.outcome = WallPickOutcome::RejectedClosed;
-            return result;
-        }
-
-        sim.maze.closeWall(player->pos.x, player->pos.y, direction);
-        run.hasHammer = false;
-        run.wallPick = WallPick::None;
-        resetMinotaurSearch();
-        result.outcome = WallPickOutcome::Applied;
-    }
-    else if (run.wallPick == WallPick::Horn)
-    {
-        if (!closed)
-        {
-            result.outcome = WallPickOutcome::RejectedOpen;
-            return result;
-        }
-
-        sim.maze.openWall(player->pos.x, player->pos.y, direction);
-        run.hasHorn = false;
-        run.wallPick = WallPick::None;
-        resetMinotaurSearch();
-        result.outcome = WallPickOutcome::Applied;
-    }
-    else
-    {
-        run.wallPick = WallPick::None;
-        return result;
-    }
-
-    if (run.potionStepsRemaining > 0)
+    const PlayerState* state = playerStateOf(sim);
+    if (state != nullptr && state->potionStepsRemaining > 0)
     {
         return result;
     }
 
     stepMinotaur(rng, sight);
-    result.after.lost = run.lost;
+    result.after.lost = lost;
     return result;
 }
 
 bool Play::tryGetPlayerPos(CellPos& outPos) const
 {
-    const EntityRecord* player = findActiveKind(sim, EntityKind::Player);
+    const Entity* player = sim.findActiveKind(EntityKind::Player);
     if (player == nullptr)
     {
         return false;
     }
 
-    outPos = player->pos;
+    outPos = player->position.cell;
     return true;
 }
 
 bool Play::tryGetMinotaurPos(CellPos& outPos) const
 {
-    const EntityRecord* minotaur = findActiveKind(sim, EntityKind::Minotaur);
+    const Entity* minotaur = sim.findActiveKind(EntityKind::Minotaur);
     if (minotaur == nullptr)
     {
         return false;
     }
 
-    outPos = minotaur->pos;
+    outPos = minotaur->position.cell;
     return true;
 }
 
 bool Play::tryGetExitPos(CellPos& outPos) const
 {
-    const EntityRecord* exitStair = findActiveKind(sim, EntityKind::ExitStair);
+    const Entity* exitStair = sim.findActiveKind(EntityKind::ExitStair);
     if (exitStair == nullptr)
     {
         return false;
     }
 
-    outPos = exitStair->pos;
+    outPos = exitStair->position.cell;
     return true;
+}
+
+bool Play::isLost() const
+{
+    return lost;
+}
+
+WallPick Play::currentWallPick() const
+{
+    const PlayerState* state = playerStateOf(sim);
+    if (state == nullptr)
+    {
+        return WallPick::None;
+    }
+
+    return state->wallPick;
+}
+
+bool Play::seerActive() const
+{
+    const PlayerState* state = playerStateOf(sim);
+    return state != nullptr && state->seerActive;
+}
+
+bool Play::compassActive() const
+{
+    const PlayerState* state = playerStateOf(sim);
+    return state != nullptr && state->compassActive;
+}
+
+int Play::lanternClearBonus() const
+{
+    const PlayerState* state = playerStateOf(sim);
+    return state == nullptr ? 0 : state->lanternClearBonus;
+}
+
+int Play::lanternDimBonus() const
+{
+    const PlayerState* state = playerStateOf(sim);
+    return state == nullptr ? 0 : state->lanternDimBonus;
+}
+
+const Entity* Play::playerEntity() const
+{
+    return sim.findActiveKind(EntityKind::Player);
 }
 
 void Play::resetRun()
 {
-    run.lost = false;
+    lost = false;
+
+    Entity* player = sim.findActiveKind(EntityKind::Player);
+    if (player != nullptr)
+    {
+        if (player->hasInventory)
+        {
+            player->inventory.clear();
+        }
+
+        if (player->hasPlayerState)
+        {
+            player->playerState.clear();
+        }
+    }
+
     resetMinotaurSearch();
-    clearHeldItems();
+
+    Entity* minotaur = sim.findActiveKind(EntityKind::Minotaur);
+    if (minotaur == nullptr || !minotaur->hasChase)
+    {
+        return;
+    }
 
     const int width = sim.maze.width();
     const int height = sim.maze.height();
-    run.minotaurVisited.assign(
+    minotaur->chase.visited.assign(
         static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
         0
     );
 
-    for (const EntityRecord& entity : sim.entities)
+    const std::size_t index =
+        static_cast<std::size_t>(minotaur->position.cell.y) * static_cast<std::size_t>(width)
+        + static_cast<std::size_t>(minotaur->position.cell.x);
+
+    if (index < minotaur->chase.visited.size())
     {
-        if (!entity.active || entity.kind != EntityKind::Minotaur)
-        {
-            continue;
-        }
-
-        const std::size_t index =
-            static_cast<std::size_t>(entity.pos.y) * static_cast<std::size_t>(width)
-            + static_cast<std::size_t>(entity.pos.x);
-
-        if (index < run.minotaurVisited.size())
-        {
-            run.minotaurVisited[index] = 1;
-        }
-
-        break;
+        minotaur->chase.visited[index] = 1;
     }
-}
-
-void Play::clearHeldItems()
-{
-    run.hasPotion = false;
-    run.hasPhaseStone = false;
-    run.hasHammer = false;
-    run.hasHorn = false;
-    run.hasLamp = false;
-    run.hasMirror = false;
-    run.hasTeleport = false;
-    run.hasHaste = false;
-    run.hasCompass = false;
-    run.phaseArmed = false;
-    run.teleportArmed = false;
-    run.seerActive = false;
-    run.compassActive = false;
-    run.potionStepsRemaining = 0;
-    run.hasteActive = false;
-    run.hasteStepsInPair = 0;
-    run.lanternClearBonus = 0;
-    run.lanternDimBonus = 0;
-    run.wallPick = WallPick::None;
 }
 
 void Play::resetMinotaurSearch()
 {
-    run.minotaurChasing = false;
-    run.hasLastKnown = false;
-    run.lastKnown = {};
-    run.hasMinotaurPrevious = false;
-    run.minotaurPrevious = {};
+    ChaseMemory* chase = chaseOf(sim);
+    if (chase == nullptr)
+    {
+        return;
+    }
+
+    chase->resetSearch();
 }
 
 void Play::loseRun()
 {
-    run.lost = true;
-    run.wallPick = WallPick::None;
-    run.seerActive = false;
-    run.compassActive = false;
-}
+    lost = true;
 
-void Play::grantItem(EntityKind kind, PickupResult& pickup)
-{
-    switch (kind)
+    PlayerState* state = playerStateOf(sim);
+    if (state == nullptr)
     {
-        case EntityKind::Potion:
-            run.hasPotion = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        case EntityKind::PhaseStone:
-            run.hasPhaseStone = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        case EntityKind::EnchantedHammer:
-            run.hasHammer = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        case EntityKind::JerichoHorn:
-            run.hasHorn = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        case EntityKind::CuriousLamp:
-            run.hasLamp = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        case EntityKind::SeersMirror:
-            run.hasMirror = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        case EntityKind::TeleportCharm:
-            run.hasTeleport = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        case EntityKind::HasteAmulet:
-            run.hasHaste = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        case EntityKind::Compass:
-            run.hasCompass = true;
-            pickup.granted = true;
-            pickup.kind = kind;
-            break;
-        default:
-            break;
+        return;
     }
-}
 
-void Play::pickupItemsAt(const CellPos& pos, PickupResult& pickup)
-{
-    for (EntityRecord& entity : sim.entities)
-    {
-        if (!entity.active || entity.pos != pos)
-        {
-            continue;
-        }
-
-        if (entity.kind == EntityKind::Chest)
-        {
-            const EntityKind contained = entity.containedKind;
-            entity.active = false;
-            entity.containedKind = EntityKind::Other;
-            grantItem(contained, pickup);
-            continue;
-        }
-
-        if (!isFloorItem(entity.kind))
-        {
-            continue;
-        }
-
-        entity.active = false;
-        grantItem(entity.kind, pickup);
-    }
+    state->wallPick = WallPick::None;
+    state->seerActive = false;
+    state->compassActive = false;
 }
 
 AftermathResult Play::afterPlayerAction(RNG& rng, const SightRadii& sight)
 {
     AftermathResult result;
+    PlayerState* state = playerStateOf(sim);
 
-    if (run.potionStepsRemaining > 0)
+    if (state != nullptr && state->potionStepsRemaining > 0)
     {
-        --run.potionStepsRemaining;
-        result.potionStepsRemaining = run.potionStepsRemaining;
+        --state->potionStepsRemaining;
+        result.potionStepsRemaining = state->potionStepsRemaining;
 
-        if (run.potionStepsRemaining > 0)
+        if (state->potionStepsRemaining > 0)
         {
             result.potionTicked = true;
             return result;
@@ -936,11 +734,11 @@ AftermathResult Play::afterPlayerAction(RNG& rng, const SightRadii& sight)
 
         result.potionFaded = true;
     }
-    else if (run.hasteActive)
+    else if (state != nullptr && state->hasteActive)
     {
-        ++run.hasteStepsInPair;
+        ++state->hasteStepsInPair;
 
-        if (run.hasteStepsInPair < 2)
+        if (state->hasteStepsInPair < 2)
         {
             result.hasteWaiting = true;
             return result;
@@ -950,57 +748,64 @@ AftermathResult Play::afterPlayerAction(RNG& rng, const SightRadii& sight)
     }
 
     stepMinotaur(rng, sight);
-    result.lost = run.lost;
+    result.lost = lost;
     return result;
 }
 
 void Play::stepMinotaur(RNG& rng, const SightRadii& sight)
 {
-    run.hasteStepsInPair = 0;
+    PlayerState* state = playerStateOf(sim);
+    if (state != nullptr)
+    {
+        state->hasteStepsInPair = 0;
+    }
 
-    EntityRecord* minotaur = findActiveKind(sim, EntityKind::Minotaur);
-    EntityRecord* player = findActiveKind(sim, EntityKind::Player);
+    Entity* minotaur = sim.findActiveKind(EntityKind::Minotaur);
+    Entity* player = sim.findActiveKind(EntityKind::Player);
 
-    if (minotaur == nullptr || player == nullptr)
+    if (minotaur == nullptr || player == nullptr || !minotaur->hasChase)
     {
         return;
     }
 
-    rememberIfSeen(run, minotaur->pos, player->pos, sight);
+    ChaseMemory& chase = minotaur->chase;
+    const CellPos playerPos = player->position.cell;
 
-    if (minotaur->pos == player->pos)
+    rememberIfSeen(chase, minotaur->position.cell, playerPos, sight);
+
+    if (minotaur->position.cell == playerPos)
     {
         loseRun();
         return;
     }
 
-    finishChaseIfArrived(run, minotaur->pos, player->pos);
+    finishChaseIfArrived(chase, minotaur->position.cell, playerPos);
 
     CellPos next{};
-    const bool hasStep = run.minotaurChasing && run.hasLastKnown
-        ? chooseChaseStep(sim.maze, minotaur->pos, run.lastKnown, next)
-        : chooseSearchStep(sim.maze, minotaur->pos, run, rng, next);
+    const bool hasStep = chase.chasing && chase.hasLastKnown
+        ? chooseChaseStep(sim.maze, minotaur->position.cell, chase.lastKnown, next)
+        : chooseSearchStep(sim.maze, minotaur->position.cell, chase, rng, next);
 
     if (!hasStep)
     {
         return;
     }
 
-    run.minotaurPrevious = minotaur->pos;
-    run.hasMinotaurPrevious = true;
-    minotaur->facing = facingToward(minotaur->pos, next);
-    minotaur->pos = next;
-    markMinotaurVisited(run, sim.maze, next);
+    chase.previous = minotaur->position.cell;
+    chase.hasPrevious = true;
+    minotaur->position.facing = facingToward(minotaur->position.cell, next);
+    minotaur->position.cell = next;
+    markMinotaurVisited(chase, sim.maze, next);
 
-    rememberIfSeen(run, minotaur->pos, player->pos, sight);
+    rememberIfSeen(chase, minotaur->position.cell, player->position.cell, sight);
 
-    if (minotaur->pos == player->pos)
+    if (minotaur->position.cell == player->position.cell)
     {
         loseRun();
         return;
     }
 
-    finishChaseIfArrived(run, minotaur->pos, player->pos);
+    finishChaseIfArrived(chase, minotaur->position.cell, player->position.cell);
 }
 
 } // namespace minotaur::simulation

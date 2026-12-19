@@ -8,7 +8,7 @@
 #include "core/RNG.hpp"
 
 #include "simulation/Play.hpp"
-#include "simulation/RunState.hpp"
+#include "simulation/PlayTypes.hpp"
 #include "simulation/SimState.hpp"
 
 #include "simulation/CellPos.hpp"
@@ -181,11 +181,11 @@ namespace
         return sight;
     }
 
-    LanternConfig playerLantern(const RunState& run, const LanternConfig& base)
+    LanternConfig playerLantern(const Play& play, const LanternConfig& base)
     {
         LanternConfig lantern = base;
-        lantern.clearRadius += run.lanternClearBonus;
-        lantern.dimRadius += run.lanternDimBonus;
+        lantern.clearRadius += play.lanternClearBonus();
+        lantern.dimRadius += play.lanternDimBonus();
         return lantern;
     }
 
@@ -222,12 +222,12 @@ namespace
     std::string revealStatus(const Play& play)
     {
         std::string text;
-        if (play.run.seerActive)
+        if (play.seerActive())
         {
             text = minotaurGridStatus(play);
         }
 
-        if (play.run.compassActive)
+        if (play.compassActive())
         {
             if (!text.empty())
             {
@@ -366,7 +366,7 @@ namespace
 
     void tryPlayerTurn(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern)
     {
-        if (state.play.run.lost || !state.play.hasGeneratedMaze || state.play.run.wallPick != WallPick::None)
+        if (state.play.isLost() || !state.play.hasGeneratedMaze || state.play.currentWallPick() != WallPick::None)
         {
             return;
         }
@@ -417,7 +417,7 @@ namespace
 
     void tryWallPick(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern)
     {
-        if (state.play.run.lost || !state.play.hasGeneratedMaze || state.play.run.wallPick == WallPick::None)
+        if (state.play.isLost() || !state.play.hasGeneratedMaze || state.play.currentWallPick() == WallPick::None)
         {
             return;
         }
@@ -589,7 +589,7 @@ namespace
 
     void tryUseItem(HarnessState& state)
     {
-        if (state.play.run.lost || !state.play.hasGeneratedMaze || state.play.run.wallPick != WallPick::None)
+        if (state.play.isLost() || !state.play.hasGeneratedMaze || state.play.currentWallPick() != WallPick::None)
         {
             return;
         }
@@ -606,46 +606,52 @@ namespace
 
     void drawHeldItems(const HarnessState& state)
     {
-        const RunState& run = state.play.run;
+        const Entity* player = state.play.playerEntity();
+        const Inventory* inventory = (player != nullptr && player->hasInventory)
+            ? &player->inventory
+            : nullptr;
+        const PlayerState* playerState = (player != nullptr && player->hasPlayerState)
+            ? &player->playerState
+            : nullptr;
         const int x = MAZE_ORIGIN_X;
         const int y = MAZE_ORIGIN_Y + state.play.sim.maze.height() * MazeRenderer::CELL_SIZE + 12;
 
         std::string line = "Held:";
-        if (run.hasPotion)
+        if (inventory != nullptr && inventory->hasPotion)
         {
             line += "  [1] Potion";
         }
-        if (run.hasPhaseStone)
+        if (inventory != nullptr && inventory->hasPhaseStone)
         {
             line += "  [2] Phase Stone";
         }
-        if (run.hasHammer)
+        if (inventory != nullptr && inventory->hasHammer)
         {
             line += "  [3] Enchanted Hammer";
         }
-        if (run.hasHorn)
+        if (inventory != nullptr && inventory->hasHorn)
         {
             line += "  [4] Jericho Horn";
         }
 
         std::string more;
-        if (run.hasLamp)
+        if (inventory != nullptr && inventory->hasLamp)
         {
             more += "  [5] Curious Lamp";
         }
-        if (run.hasMirror)
+        if (inventory != nullptr && inventory->hasMirror)
         {
             more += "  [6] Seer's Mirror";
         }
-        if (run.hasTeleport)
+        if (inventory != nullptr && inventory->hasTeleport)
         {
             more += "  [7] Teleport Charm";
         }
-        if (run.hasHaste)
+        if (inventory != nullptr && inventory->hasHaste)
         {
             more += "  [8] Haste Amulet";
         }
-        if (run.hasCompass)
+        if (inventory != nullptr && inventory->hasCompass)
         {
             more += "  [9] Compass";
         }
@@ -669,29 +675,29 @@ namespace
             hintY = y + 48;
         }
 
-        if (run.phaseArmed)
+        if (playerState != nullptr && playerState->phaseArmed)
         {
             DrawText("Phase Stone ready.", x, hintY, 20, Color{70, 170, 210, 255});
         }
-        else if (run.potionStepsRemaining > 0)
+        else if (playerState != nullptr && playerState->potionStepsRemaining > 0)
         {
             const std::string potionLine =
-                "Potion steps left: " + std::to_string(run.potionStepsRemaining);
+                "Potion steps left: " + std::to_string(playerState->potionStepsRemaining);
             DrawText(potionLine.c_str(), x, hintY, 20, Color{180, 40, 40, 255});
         }
-        else if (run.wallPick != WallPick::None)
+        else if (playerState != nullptr && playerState->wallPick != WallPick::None)
         {
             DrawText("Choose a wall side with arrows or WASD.", x, hintY, 20, Color{210, 175, 55, 255});
         }
-        else if (run.hasteActive)
+        else if (playerState != nullptr && playerState->hasteActive)
         {
             DrawText("Haste: two steps, then the Minotaur.", x, hintY, 20, Color{50, 170, 90, 255});
         }
-        else if (run.teleportArmed)
+        else if (playerState != nullptr && playerState->teleportArmed)
         {
             DrawText("Teleport Charm ready.", x, hintY, 20, Color{140, 90, 200, 255});
         }
-        else if (run.lanternClearBonus > 0)
+        else if (playerState != nullptr && playerState->lanternClearBonus > 0)
         {
             DrawText("Lantern widened for this maze.", x, hintY, 20, Color{240, 220, 120, 255});
         }
@@ -761,7 +767,7 @@ int main()
             CellPos playerPos;
             if (state.play.tryGetPlayerPos(playerPos))
             {
-                const LanternConfig sight = playerLantern(state.play.run, lanternConfig);
+                const LanternConfig sight = playerLantern(state.play, lanternConfig);
                 entityRenderer.drawEntities(
                     state.play.sim.entities,
                     MAZE_ORIGIN_X,
@@ -794,7 +800,7 @@ int main()
             tryRegenerate(state, rng);
         }
 
-        if (state.play.hasGeneratedMaze && state.play.run.lost)
+        if (state.play.hasGeneratedMaze && state.play.isLost())
         {
             drawLossBanner(state.play.sim);
         }

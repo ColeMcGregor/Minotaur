@@ -118,7 +118,7 @@ CellPos SimGenerator::placeEnterStair(SimState& sim, RNG& rng)
     const Cell& cell = sim.maze.cellAt(pos.x, pos.y);
     const Direction openDirection = openDirectionForDeadEnd(cell);
 
-    EntityRecord& stair = addEntity(
+    Entity& stair = addEntity(
         sim,
         EntityKind::EnterStair,
         "Enter Stair",
@@ -127,14 +127,14 @@ CellPos SimGenerator::placeEnterStair(SimState& sim, RNG& rng)
         false
     );
 
-    stair.facing = openDirection;
+    stair.position.facing = openDirection;
 
     return pos;
 }
 
 void SimGenerator::placePlayerAtEnterStair(SimState& sim, const CellPos& enterPos)
 {
-    EntityRecord& player = addEntity(
+    Entity& player = addEntity(
         sim,
         EntityKind::Player,
         "Player",
@@ -143,7 +143,9 @@ void SimGenerator::placePlayerAtEnterStair(SimState& sim, const CellPos& enterPo
         true    // blocksMovement
     );
 
-    player.facing = minotaur::world::Direction::South;
+    player.position.facing = minotaur::world::Direction::South;
+    player.hasInventory = true;
+    player.hasPlayerState = true;
 }
 
 void SimGenerator::placeMinotaur(
@@ -155,11 +157,11 @@ void SimGenerator::placeMinotaur(
 {
     CellPos playerPos = enterPos;
 
-    for (const EntityRecord& entity : sim.entities)
+    for (const Entity& entity : sim.entities)
     {
         if (entity.active && entity.kind == EntityKind::Player)
         {
-            playerPos = entity.pos;
+            playerPos = entity.position.cell;
             break;
         }
     }
@@ -270,7 +272,7 @@ void SimGenerator::placeMinotaur(
     const int idx = rng.uniformInt(0, static_cast<int>(ties.size()) - 1);
     const CellPos pos = ties[idx];
 
-    addEntity(
+    Entity& minotaur = addEntity(
         sim,
         EntityKind::Minotaur,
         "Minotaur",
@@ -278,6 +280,7 @@ void SimGenerator::placeMinotaur(
         true,   // canAct
         true    // blocksMovement
     );
+    minotaur.hasChase = true;
 }
 
 CellPos SimGenerator::placeExitStair(
@@ -335,7 +338,7 @@ CellPos SimGenerator::placeExitStair(
     const Cell& cell = sim.maze.cellAt(pos.x, pos.y);
     const Direction openDirection = openDirectionForDeadEnd(cell);
 
-    EntityRecord& stair = addEntity(
+    Entity& stair = addEntity(
         sim,
         EntityKind::ExitStair,
         "Exit Stair",
@@ -344,7 +347,7 @@ CellPos SimGenerator::placeExitStair(
         false
     );
 
-    stair.facing = openDirection;
+    stair.position.facing = openDirection;
 
     return pos;
 }
@@ -404,7 +407,7 @@ void SimGenerator::placeChests(SimState& sim, RNG& rng)
         }
 
         const int idx = rng.uniformInt(0, static_cast<int>(candidates.size()) - 1);
-        EntityRecord& chest = addEntity(
+        Entity& chest = addEntity(
             sim,
             EntityKind::Chest,
             "Chest",
@@ -412,7 +415,8 @@ void SimGenerator::placeChests(SimState& sim, RNG& rng)
             false,
             false
         );
-        chest.containedKind = kinds[i];
+        chest.hasItem = true;
+        chest.item.kind = kinds[i];
     }
 }
 
@@ -442,7 +446,7 @@ CellPos SimGenerator::randomActiveCell(const MazeState& maze, RNG& rng)
     return candidates[idx];
 }
 
-EntityRecord& SimGenerator::addEntity(
+Entity& SimGenerator::addEntity(
     SimState& sim,
     EntityKind kind,
     const std::string& label,
@@ -451,12 +455,12 @@ EntityRecord& SimGenerator::addEntity(
     bool blocksMovement
 )
 {
-    EntityRecord e;
+    Entity e;
 
     e.id = nextEntityId(sim);
     e.kind = kind;
     e.label = label;
-    e.pos = pos;
+    e.position.cell = pos;
     e.canAct = canAct;
     e.blocksMovement = blocksMovement;
     e.active = true;
@@ -465,9 +469,9 @@ EntityRecord& SimGenerator::addEntity(
     return sim.entities.back();
 }
 
-EntityRecord::Id SimGenerator::nextEntityId(SimState& sim)
+Entity::Id SimGenerator::nextEntityId(SimState& sim)
 {
-    return static_cast<EntityRecord::Id>(sim.entities.size() + 1);
+    return static_cast<Entity::Id>(sim.entities.size() + 1);
 }
 
 } // namespace minotaur::simulation

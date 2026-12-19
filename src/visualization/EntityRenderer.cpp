@@ -23,7 +23,7 @@ namespace
         return 0.0f;
     }
 
-    bool shouldRotateEntity(const EntityRecord& entity)
+    bool shouldRotateEntity(const Entity& entity)
     {
         return entity.kind == EntityKind::EnterStair
             || entity.kind == EntityKind::ExitStair;
@@ -96,11 +96,11 @@ namespace
         }
     }
 
-    void drawFloorItem(const EntityRecord& entity, int originX, int originY)
+    void drawFloorItem(const Entity& entity, int originX, int originY)
     {
         const int cellSize = MazeRenderer::CELL_SIZE;
-        const int baseX = originX + entity.pos.x * cellSize;
-        const int baseY = originY + entity.pos.y * cellSize;
+        const int baseX = originX + entity.position.cell.x * cellSize;
+        const int baseY = originY + entity.position.cell.y * cellSize;
         const int inset = 10;
         const int size = cellSize - inset * 2;
 
@@ -168,14 +168,14 @@ EntityRenderer::~EntityRenderer()
 }
 
 void EntityRenderer::drawEntities(
-    const std::vector<EntityRecord>& entities,
+    const std::vector<Entity>& entities,
     int originX,
     int originY,
     const CellPos& viewPos,
     const LanternConfig& lantern
 ) const
 {
-    for (const EntityRecord& entity : entities)
+    for (const Entity& entity : entities)
     {
         if (!entity.active)
         {
@@ -184,8 +184,8 @@ void EntityRenderer::drawEntities(
 
         if (entity.kind != EntityKind::Player)
         {
-            const int dx = entity.pos.x - viewPos.x;
-            const int dy = entity.pos.y - viewPos.y;
+            const int dx = entity.position.cell.x - viewPos.x;
+            const int dy = entity.position.cell.y - viewPos.y;
 
             if (lanternShade(dx, dy, lantern) == LanternShade::Dark)
             {
@@ -198,7 +198,7 @@ void EntityRenderer::drawEntities(
 }
 
 void EntityRenderer::drawEntity(
-        const EntityRecord& entity,
+        const Entity& entity,
         int originX,
         int originY
     ) const
@@ -216,8 +216,8 @@ void EntityRenderer::drawEntity(
             return;
         }
 
-        const int baseX = originX + entity.pos.x * CELL_SIZE;
-        const int baseY = originY + entity.pos.y * CELL_SIZE;
+        const int baseX = originX + entity.position.cell.x * CELL_SIZE;
+        const int baseY = originY + entity.position.cell.y * CELL_SIZE;
 
         const int drawWidth = texture->width * MazeRenderer::TILE_SCALE;
         const int drawHeight = texture->height * MazeRenderer::TILE_SCALE;
@@ -226,13 +226,13 @@ void EntityRenderer::drawEntity(
         const int py = baseY + (CELL_SIZE - drawHeight) / 2;
 
         const float rotation = shouldRotateEntity(entity)
-            ? rotationForFacing(entity.facing)
+            ? rotationForFacing(entity.position.facing)
             : 0.0f;
 
         drawTextureScaled(*texture, px, py, drawWidth, drawHeight, rotation);
     }
 
-const Texture2D* EntityRenderer::textureFor(const EntityRecord& entity) const
+const Texture2D* EntityRenderer::textureFor(const Entity& entity) const
 {
     switch (entity.kind)
     {

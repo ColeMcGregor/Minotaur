@@ -3,7 +3,7 @@
 #include <vector>
 
 #include "world/MazeState.hpp"
-#include "simulation/EntityRecord.hpp"
+#include "simulation/Entity.hpp"
 
 namespace minotaur::simulation {
 
@@ -19,10 +19,10 @@ public:
         : maze(std::move(mazeState)) {}
 
     world::MazeState maze;
-    std::vector<EntityRecord> entities;
+    std::vector<Entity> entities;
 
     // lookup by id
-    EntityRecord* findById(EntityRecord::Id id)
+    Entity* findById(Entity::Id id)
     {
         for (auto& e : entities)
         {
@@ -31,7 +31,7 @@ public:
         return nullptr;
     }
 
-    const EntityRecord* findById(EntityRecord::Id id) const
+    const Entity* findById(Entity::Id id) const
     {
         for (const auto& e : entities)
         {
@@ -40,13 +40,52 @@ public:
         return nullptr;
     }
 
-    // get all entities at a position
-    std::vector<EntityRecord*> entitiesAt(const CellPos& pos)
+    Entity* findActiveKind(EntityKind kind)
     {
-        std::vector<EntityRecord*> result;
+        for (Entity& entity : entities)
+        {
+            if (entity.active && entity.kind == kind)
+            {
+                return &entity;
+            }
+        }
+
+        return nullptr;
+    }
+
+    const Entity* findActiveKind(EntityKind kind) const
+    {
+        for (const Entity& entity : entities)
+        {
+            if (entity.active && entity.kind == kind)
+            {
+                return &entity;
+            }
+        }
+
+        return nullptr;
+    }
+
+    bool cellHasActiveKind(const CellPos& pos, EntityKind kind) const
+    {
+        for (const Entity& entity : entities)
+        {
+            if (entity.active && entity.kind == kind && entity.position.cell == pos)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // get all entities at a position
+    std::vector<Entity*> entitiesAt(const CellPos& pos)
+    {
+        std::vector<Entity*> result;
         for (auto& e : entities)
         {
-            if (e.active && e.pos == pos)
+            if (e.active && e.position.cell == pos)
             {
                 result.push_back(&e);
             }
@@ -59,7 +98,7 @@ public:
     {
         for (const auto& e : entities)
         {
-            if (e.active && e.pos == pos)
+            if (e.active && e.position.cell == pos)
             {
                 return true;
             }
@@ -72,7 +111,7 @@ public:
     {
         for (const auto& e : entities)
         {
-            if (e.active && e.blocksMovement && e.pos == pos)
+            if (e.active && e.blocksMovement && e.position.cell == pos)
             {
                 return true;
             }
