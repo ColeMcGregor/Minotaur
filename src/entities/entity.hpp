@@ -27,6 +27,10 @@ enum class EntityKind
     PhaseStone,
     EnchantedHammer,
     JerichoHorn,
+    CuriousLamp,
+    SeersMirror,
+    TeleportCharm,
+    HasteAmulet,
     Other
 };
 

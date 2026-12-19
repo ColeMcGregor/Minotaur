@@ -217,9 +217,11 @@ MazePanel::Result MazePanel::draw(
     y += 18;
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Arrows or WASD take one step");
     y += 18;
-    GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- 1-4 use a held item");
+    GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- 1-8 use a held item");
     y += 18;
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Hammer or horn: then pick a side");
+    y += 18;
+    GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Teleport: then a direction");
     y += 26;
 
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "Status");
