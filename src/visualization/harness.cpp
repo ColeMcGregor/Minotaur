@@ -731,54 +731,72 @@ namespace
         return lantern;
     }
 
+    void grantItem(HarnessState& state, minotaur::EntityKind kind)
+    {
+        switch (kind)
+        {
+            case minotaur::EntityKind::Potion:
+                state.hasPotion = true;
+                state.statusText = "You picked up a Potion. Press 1 to drink it.";
+                break;
+            case minotaur::EntityKind::PhaseStone:
+                state.hasPhaseStone = true;
+                state.statusText = "You picked up a Phase Stone. Press 2 to ready it.";
+                break;
+            case minotaur::EntityKind::EnchantedHammer:
+                state.hasHammer = true;
+                state.statusText = "You picked up an Enchanted Hammer. Press 3 to use it.";
+                break;
+            case minotaur::EntityKind::JerichoHorn:
+                state.hasHorn = true;
+                state.statusText = "You picked up a Jericho Horn. Press 4 to use it.";
+                break;
+            case minotaur::EntityKind::CuriousLamp:
+                state.hasLamp = true;
+                state.statusText = "You picked up a Curious Lamp. Press 5 to use it.";
+                break;
+            case minotaur::EntityKind::SeersMirror:
+                state.hasMirror = true;
+                state.statusText = "You picked up a Seer's Mirror. Press 6 to use it.";
+                break;
+            case minotaur::EntityKind::TeleportCharm:
+                state.hasTeleport = true;
+                state.statusText = "You picked up a Teleport Charm. Press 7 to arm it.";
+                break;
+            case minotaur::EntityKind::HasteAmulet:
+                state.hasHaste = true;
+                state.statusText = "You picked up a Haste Amulet. Press 8 to use it.";
+                break;
+            default:
+                break;
+        }
+    }
+
     void pickupItemsAt(HarnessState& state, const CellPos& pos)
     {
         for (EntityRecord& entity : state.activeSim.entities)
         {
-            if (!entity.active || entity.pos != pos || !isFloorItem(entity.kind))
+            if (!entity.active || entity.pos != pos)
+            {
+                continue;
+            }
+
+            if (entity.kind == minotaur::EntityKind::Chest)
+            {
+                const minotaur::EntityKind contained = entity.containedKind;
+                entity.active = false;
+                entity.containedKind = minotaur::EntityKind::Other;
+                grantItem(state, contained);
+                continue;
+            }
+
+            if (!isFloorItem(entity.kind))
             {
                 continue;
             }
 
             entity.active = false;
-
-            switch (entity.kind)
-            {
-                case minotaur::EntityKind::Potion:
-                    state.hasPotion = true;
-                    state.statusText = "You picked up a Potion. Press 1 to drink it.";
-                    break;
-                case minotaur::EntityKind::PhaseStone:
-                    state.hasPhaseStone = true;
-                    state.statusText = "You picked up a Phase Stone. Press 2 to ready it.";
-                    break;
-                case minotaur::EntityKind::EnchantedHammer:
-                    state.hasHammer = true;
-                    state.statusText = "You picked up an Enchanted Hammer. Press 3 to use it.";
-                    break;
-                case minotaur::EntityKind::JerichoHorn:
-                    state.hasHorn = true;
-                    state.statusText = "You picked up a Jericho Horn. Press 4 to use it.";
-                    break;
-                case minotaur::EntityKind::CuriousLamp:
-                    state.hasLamp = true;
-                    state.statusText = "You picked up a Curious Lamp. Press 5 to use it.";
-                    break;
-                case minotaur::EntityKind::SeersMirror:
-                    state.hasMirror = true;
-                    state.statusText = "You picked up a Seer's Mirror. Press 6 to use it.";
-                    break;
-                case minotaur::EntityKind::TeleportCharm:
-                    state.hasTeleport = true;
-                    state.statusText = "You picked up a Teleport Charm. Press 7 to arm it.";
-                    break;
-                case minotaur::EntityKind::HasteAmulet:
-                    state.hasHaste = true;
-                    state.statusText = "You picked up a Haste Amulet. Press 8 to use it.";
-                    break;
-                default:
-                    break;
-            }
+            grantItem(state, entity.kind);
         }
     }
 
