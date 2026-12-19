@@ -204,25 +204,25 @@ namespace
             + ").";
     }
 
-    const char* pickupStatus(EntityKind kind)
+    const char* pickupStatus(minotaur::EntityKind kind)
     {
         switch (kind)
         {
-            case EntityKind::Potion:
+            case minotaur::EntityKind::Potion:
                 return "You picked up a Potion. Press 1 to drink it.";
-            case EntityKind::PhaseStone:
+            case minotaur::EntityKind::PhaseStone:
                 return "You picked up a Phase Stone. Press 2 to ready it.";
-            case EntityKind::EnchantedHammer:
+            case minotaur::EntityKind::EnchantedHammer:
                 return "You picked up an Enchanted Hammer. Press 3 to use it.";
-            case EntityKind::JerichoHorn:
+            case minotaur::EntityKind::JerichoHorn:
                 return "You picked up a Jericho Horn. Press 4 to use it.";
-            case EntityKind::CuriousLamp:
+            case minotaur::EntityKind::CuriousLamp:
                 return "You picked up a Curious Lamp. Press 5 to use it.";
-            case EntityKind::SeersMirror:
+            case minotaur::EntityKind::SeersMirror:
                 return "You picked up a Seer's Mirror. Press 6 to use it.";
-            case EntityKind::TeleportCharm:
+            case minotaur::EntityKind::TeleportCharm:
                 return "You picked up a Teleport Charm. Press 7 to arm it.";
-            case EntityKind::HasteAmulet:
+            case minotaur::EntityKind::HasteAmulet:
                 return "You picked up a Haste Amulet. Press 8 to use it.";
             default:
                 return nullptr;
