@@ -214,6 +214,8 @@ MazePanel::Result MazePanel::draw(
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Maze dims must fit backing grid");
     y += 18;
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Backing minus maze dims must be even");
+    y += 18;
+    GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Arrows or WASD take one step");
     y += 26;
 
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "Status");

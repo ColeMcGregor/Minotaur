@@ -7,6 +7,7 @@ SRC = \
 	src/visualization/MazeRenderer.cpp \
 	src/visualization/MazePanel.cpp \
 	src/world/MazeState.cpp \
+	src/world/MazeTraversal.cpp \
 	src/world/MazeGenerator.cpp \
 	src/world/MazeCarver.cpp \
 	src/world/MazeStepPrinter.cpp \

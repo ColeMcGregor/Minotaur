@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "world/MazeGenerator.hpp"
+#include "world/MazeTraversal.hpp"
 
 namespace minotaur::simulation {
 
@@ -60,6 +61,13 @@ namespace
 
         return Direction::South;
     }
+
+    struct MinotaurCandidate
+    {
+        CellPos pos{};
+        int playerDistance = 0;
+        int exitDistance = 0;
+    };
 }
 
 SimState SimGenerator::generate(
@@ -73,8 +81,9 @@ SimState SimGenerator::generate(
     sim.maze = MazeGenerator::generate(config.maze, steps);
 
     const CellPos enterPos = placeEnterStair(sim, rng);
-    placeExitStair(sim, enterPos, config, rng);
+    const CellPos exitPos = placeExitStair(sim, enterPos, config, rng);
     placePlayerAtEnterStair(sim, enterPos);
+    placeMinotaur(sim, enterPos, exitPos, rng);
 
     return sim;
 }
@@ -133,6 +142,140 @@ void SimGenerator::placePlayerAtEnterStair(SimState& sim, const CellPos& enterPo
     );
 
     player.facing = minotaur::world::Direction::South;
+}
+
+void SimGenerator::placeMinotaur(
+    SimState& sim,
+    const CellPos& enterPos,
+    const CellPos& exitPos,
+    RNG& rng
+)
+{
+    CellPos playerPos = enterPos;
+
+    for (const EntityRecord& entity : sim.entities)
+    {
+        if (entity.active && entity.kind == EntityKind::Player)
+        {
+            playerPos = entity.pos;
+            break;
+        }
+    }
+
+    const int width = sim.maze.width();
+    const int height = sim.maze.height();
+    const std::vector<int> fromPlayer = MazeTraversal::distancesFrom(sim.maze, playerPos.x, playerPos.y);
+    const std::vector<int> fromExit = MazeTraversal::distancesFrom(sim.maze, exitPos.x, exitPos.y);
+
+    std::vector<MinotaurCandidate> candidates;
+
+    for (int y = 0; y < height; ++y)
+    {
+        for (int x = 0; x < width; ++x)
+        {
+            if (!sim.maze.hasCell(x, y))
+            {
+                continue;
+            }
+
+            const CellPos pos{x, y};
+
+            if (pos == playerPos || pos == enterPos || pos == exitPos)
+            {
+                continue;
+            }
+
+            if (sim.hasEntityAt(pos))
+            {
+                continue;
+            }
+
+            const int playerDistance = MazeTraversal::distanceAt(fromPlayer, width, height, x, y);
+
+            if (playerDistance == MazeTraversal::Unreachable)
+            {
+                continue;
+            }
+
+            MinotaurCandidate candidate;
+            candidate.pos = pos;
+            candidate.playerDistance = playerDistance;
+            candidate.exitDistance = MazeTraversal::distanceAt(fromExit, width, height, x, y);
+            candidates.push_back(candidate);
+        }
+    }
+
+    if (candidates.empty())
+    {
+        throw std::runtime_error("No valid cell available for Minotaur placement.");
+    }
+
+    int bestPlayerDistance = MazeTraversal::Unreachable;
+
+    for (const MinotaurCandidate& candidate : candidates)
+    {
+        if (bestPlayerDistance == MazeTraversal::Unreachable
+            || candidate.playerDistance > bestPlayerDistance)
+        {
+            bestPlayerDistance = candidate.playerDistance;
+        }
+    }
+
+    int bestExitDistance = MazeTraversal::Unreachable;
+    bool foundExitDistance = false;
+
+    for (const MinotaurCandidate& candidate : candidates)
+    {
+        if (candidate.playerDistance != bestPlayerDistance)
+        {
+            continue;
+        }
+
+        if (candidate.exitDistance == MazeTraversal::Unreachable)
+        {
+            continue;
+        }
+
+        if (!foundExitDistance || candidate.exitDistance > bestExitDistance)
+        {
+            bestExitDistance = candidate.exitDistance;
+            foundExitDistance = true;
+        }
+    }
+
+    std::vector<CellPos> ties;
+
+    for (const MinotaurCandidate& candidate : candidates)
+    {
+        if (candidate.playerDistance != bestPlayerDistance)
+        {
+            continue;
+        }
+
+        if (foundExitDistance && candidate.exitDistance != bestExitDistance)
+        {
+            continue;
+        }
+
+        ties.push_back(candidate.pos);
+    }
+
+    if (ties.empty())
+    {
+        throw std::runtime_error("No valid cell available for Minotaur placement.");
+    }
+
+    const int idx = rng.uniformInt(0, static_cast<int>(ties.size()) - 1);
+    const CellPos pos = ties[idx];
+
+    addEntity(
+        sim,
+        EntityKind::Minotaur,
+        "Minotaur",
+        pos,
+        true,   // canAct
+        true    // blocksMovement
+    );
 }
 
 CellPos SimGenerator::placeExitStair(
