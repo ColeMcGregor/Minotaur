@@ -23,7 +23,8 @@ enum class HeldItem
     Lamp,
     Mirror,
     Teleport,
-    Haste
+    Haste,
+    Compass
 };
 
 /**
@@ -51,9 +52,11 @@ struct RunState
     bool hasMirror = false;
     bool hasTeleport = false;
     bool hasHaste = false;
+    bool hasCompass = false;
     bool phaseArmed = false;
     bool teleportArmed = false;
     bool seerActive = false;
+    bool compassActive = false;
     bool hasteActive = false;
     int hasteStepsInPair = 0;
     int potionStepsRemaining = 0;

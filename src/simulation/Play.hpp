@@ -50,6 +50,7 @@ struct MoveResult
     world::Direction direction = world::Direction::South;
     bool phaseSpent = false;
     bool seerEnded = false;
+    bool compassEnded = false;
     PickupResult pickup{};
     bool escaped = false;
     bool generateFailed = false;
@@ -128,6 +129,7 @@ public:
 
     bool tryGetPlayerPos(CellPos& outPos) const;
     bool tryGetMinotaurPos(CellPos& outPos) const;
+    bool tryGetExitPos(CellPos& outPos) const;
 
 private:
     void resetRun();

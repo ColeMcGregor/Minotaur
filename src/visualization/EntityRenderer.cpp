@@ -38,7 +38,8 @@ namespace
             || kind == EntityKind::CuriousLamp
             || kind == EntityKind::SeersMirror
             || kind == EntityKind::TeleportCharm
-            || kind == EntityKind::HasteAmulet;
+            || kind == EntityKind::HasteAmulet
+            || kind == EntityKind::Compass;
     }
 
     Color itemColor(EntityKind kind)
@@ -61,6 +62,8 @@ namespace
                 return Color{140, 90, 200, 255};
             case EntityKind::HasteAmulet:
                 return Color{50, 170, 90, 255};
+            case EntityKind::Compass:
+                return Color{90, 140, 200, 255};
             default:
                 return Color{200, 200, 200, 255};
         }
@@ -86,6 +89,8 @@ namespace
                 return "T";
             case EntityKind::HasteAmulet:
                 return "A";
+            case EntityKind::Compass:
+                return "C";
             default:
                 return "?";
         }

@@ -31,6 +31,7 @@ enum class EntityKind
     SeersMirror,
     TeleportCharm,
     HasteAmulet,
+    Compass,
     Other
 };
 
