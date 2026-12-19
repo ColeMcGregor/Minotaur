@@ -41,7 +41,6 @@ namespace
     constexpr int MAZE_ORIGIN_Y = 24;
 
     constexpr int POTION_FREE_STEPS = 4;
-    constexpr int HASTE_FREE_STEPS = 2;
     constexpr int TELEPORT_RANGE = 3;
 
     enum class WallPick
@@ -82,8 +81,9 @@ namespace
         bool phaseArmed = false;
         bool teleportArmed = false;
         bool seerActive = false;
+        bool hasteActive = false;
+        int hasteStepsInPair = 0;
         int potionStepsRemaining = 0;
-        int hasteStepsRemaining = 0;
         int lanternClearBonus = 0;
         int lanternDimBonus = 0;
         WallPick wallPick = WallPick::None;
@@ -217,7 +217,8 @@ namespace
         state.teleportArmed = false;
         state.seerActive = false;
         state.potionStepsRemaining = 0;
-        state.hasteStepsRemaining = 0;
+        state.hasteActive = false;
+        state.hasteStepsInPair = 0;
         state.lanternClearBonus = 0;
         state.lanternDimBonus = 0;
         state.wallPick = WallPick::None;
@@ -608,6 +609,8 @@ namespace
 
     void stepMinotaur(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern)
     {
+        state.hasteStepsInPair = 0;
+
         EntityRecord* minotaur = findActiveKind(state.activeSim, minotaur::EntityKind::Minotaur);
         EntityRecord* player = findActiveKind(state.activeSim, minotaur::EntityKind::Player);
 
@@ -794,18 +797,17 @@ namespace
 
             state.statusText = "The potion fades. The Minotaur takes one step.";
         }
-        else if (state.hasteStepsRemaining > 0)
+        else if (state.hasteActive)
         {
-            --state.hasteStepsRemaining;
+            ++state.hasteStepsInPair;
 
-            if (state.hasteStepsRemaining > 0)
+            if (state.hasteStepsInPair < 2)
             {
-                state.statusText = "Haste: " + std::to_string(state.hasteStepsRemaining)
-                    + " steps before the Minotaur moves.";
+                state.statusText = "Haste: one more step before the Minotaur moves.";
                 return;
             }
 
-            state.statusText = "Haste fades. The Minotaur takes one step.";
+            state.statusText = "The Minotaur takes one step.";
         }
 
         stepMinotaur(state, rng, lantern);
@@ -1112,17 +1114,17 @@ namespace
 
             state.hasHaste = false;
 
-            if (state.potionStepsRemaining > 0)
+            if (state.hasteActive)
             {
-                state.potionStepsRemaining += HASTE_FREE_STEPS;
-                state.statusText = "Haste joins the potion. "
-                    + std::to_string(state.potionStepsRemaining)
-                    + " steps before the Minotaur moves.";
+                state.statusText = "Haste is already set. Turns stay two steps, then one Minotaur step.";
                 return;
             }
 
-            state.hasteStepsRemaining += HASTE_FREE_STEPS;
-            state.statusText = "You used the Haste Amulet. Take two steps before the Minotaur moves.";
+            state.hasteActive = true;
+            state.hasteStepsInPair = 0;
+            state.statusText = state.potionStepsRemaining > 0
+                ? "Haste is set. After the potion, you take two steps for each Minotaur step."
+                : "Haste is set for this maze. Take two steps, then the Minotaur takes one.";
             return;
         }
     }
@@ -1201,11 +1203,9 @@ namespace
         {
             DrawText("Choose a wall side with arrows or WASD.", x, hintY, 20, Color{210, 175, 55, 255});
         }
-        else if (state.hasteStepsRemaining > 0)
+        else if (state.hasteActive)
         {
-            const std::string hasteLine =
-                "Haste steps left: " + std::to_string(state.hasteStepsRemaining);
-            DrawText(hasteLine.c_str(), x, hintY, 20, Color{50, 170, 90, 255});
+            DrawText("Haste: two steps, then the Minotaur.", x, hintY, 20, Color{50, 170, 90, 255});
         }
         else if (state.teleportArmed)
         {
