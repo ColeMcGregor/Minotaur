@@ -23,6 +23,10 @@ enum class EntityKind
     Torch,
     Chest,
     SpecialWall,
+    Potion,
+    PhaseStone,
+    EnchantedHammer,
+    JerichoHorn,
     Other
 };
 

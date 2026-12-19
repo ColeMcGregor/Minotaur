@@ -216,6 +216,10 @@ MazePanel::Result MazePanel::draw(
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Backing minus maze dims must be even");
     y += 18;
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Arrows or WASD take one step");
+    y += 18;
+    GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- 1-4 use a held item");
+    y += 18;
+    GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "- Hammer or horn: then pick a side");
     y += 26;
 
     GuiLabel(Rectangle{static_cast<float>(x), static_cast<float>(y), 240, 20}, "Status");

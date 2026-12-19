@@ -36,6 +36,16 @@ public:
         int& outY
     );
 
+    // One cardinal step onto an active in-bounds cell. Closed walls do not block.
+    static bool tryPhaseStep(
+        const MazeState& maze,
+        int x,
+        int y,
+        Direction direction,
+        int& outX,
+        int& outY
+    );
+
     // distances[y * width + x] is the step count from (startX, startY),
     // or Unreachable when that cell cannot be reached.
     static std::vector<int> distancesFrom(const MazeState& maze, int startX, int startY);

@@ -84,6 +84,7 @@ SimState SimGenerator::generate(
     const CellPos exitPos = placeExitStair(sim, enterPos, config, rng);
     placePlayerAtEnterStair(sim, enterPos);
     placeMinotaur(sim, enterPos, exitPos, rng);
+    placeFloorItems(sim, rng);
 
     return sim;
 }
@@ -345,6 +346,63 @@ CellPos SimGenerator::placeExitStair(
     stair.facing = openDirection;
 
     return pos;
+}
+
+void SimGenerator::placeFloorItems(SimState& sim, RNG& rng)
+{
+    const EntityKind kinds[] = {
+        EntityKind::Potion,
+        EntityKind::PhaseStone,
+        EntityKind::EnchantedHammer,
+        EntityKind::JerichoHorn
+    };
+
+    const char* labels[] = {
+        "Potion",
+        "Phase Stone",
+        "Enchanted Hammer",
+        "Jericho Horn"
+    };
+
+    for (int i = 0; i < 4; ++i)
+    {
+        std::vector<CellPos> candidates;
+
+        for (int y = 0; y < sim.maze.height(); ++y)
+        {
+            for (int x = 0; x < sim.maze.width(); ++x)
+            {
+                if (!sim.maze.hasCell(x, y))
+                {
+                    continue;
+                }
+
+                const CellPos pos{x, y};
+
+                if (sim.hasEntityAt(pos))
+                {
+                    continue;
+                }
+
+                candidates.push_back(pos);
+            }
+        }
+
+        if (candidates.empty())
+        {
+            throw std::runtime_error("No valid cell available for item placement.");
+        }
+
+        const int idx = rng.uniformInt(0, static_cast<int>(candidates.size()) - 1);
+        addEntity(
+            sim,
+            kinds[i],
+            labels[i],
+            candidates[idx],
+            false,
+            false
+        );
+    }
 }
 
 CellPos SimGenerator::randomActiveCell(const MazeState& maze, RNG& rng)
