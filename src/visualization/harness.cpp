@@ -204,6 +204,41 @@ namespace
             + ").";
     }
 
+    std::string exitGridStatus(const Play& play)
+    {
+        CellPos pos;
+        if (!play.tryGetExitPos(pos))
+        {
+            return "The Compass finds no exit.";
+        }
+
+        return "Exit at ("
+            + std::to_string(pos.x)
+            + ", "
+            + std::to_string(pos.y)
+            + ").";
+    }
+
+    std::string revealStatus(const Play& play)
+    {
+        std::string text;
+        if (play.run.seerActive)
+        {
+            text = minotaurGridStatus(play);
+        }
+
+        if (play.run.compassActive)
+        {
+            if (!text.empty())
+            {
+                text += "\n";
+            }
+            text += exitGridStatus(play);
+        }
+
+        return text;
+    }
+
     const char* pickupStatus(minotaur::EntityKind kind)
     {
         switch (kind)
@@ -224,6 +259,8 @@ namespace
                 return "You picked up a Teleport Charm. Press 7 to arm it.";
             case minotaur::EntityKind::HasteAmulet:
                 return "You picked up a Haste Amulet. Press 8 to use it.";
+            case minotaur::EntityKind::Compass:
+                return "You picked up a Compass. Press 9 to use it.";
             default:
                 return nullptr;
         }
@@ -283,6 +320,13 @@ namespace
         if (result.seerEnded)
         {
             state.statusText = "The mirror goes dark.";
+        }
+
+        if (result.compassEnded)
+        {
+            state.statusText = result.seerEnded
+                ? "The mirror goes dark. The compass goes dark."
+                : "The compass goes dark.";
         }
 
         if (result.phaseSpent)
@@ -445,6 +489,12 @@ namespace
             return true;
         }
 
+        if (IsKeyPressed(KEY_NINE) || IsKeyPressed(KEY_KP_9))
+        {
+            outItem = HeldItem::Compass;
+            return true;
+        }
+
         return false;
     }
 
@@ -482,6 +532,9 @@ namespace
                     return;
                 case HeldItem::Haste:
                     state.statusText = "You are not holding a Haste Amulet.";
+                    return;
+                case HeldItem::Compass:
+                    state.statusText = "You are not holding a Compass.";
                     return;
             }
 
@@ -525,6 +578,9 @@ namespace
                 state.statusText = result.hasteDuringPotion
                     ? "Haste is set. After the potion, you take two steps for each Minotaur step."
                     : "Haste is set for this maze. Take two steps, then the Minotaur takes one.";
+                return;
+            case HeldItem::Compass:
+                state.statusText = exitGridStatus(state.play);
                 return;
             default:
                 return;
@@ -588,6 +644,10 @@ namespace
         if (run.hasHaste)
         {
             more += "  [8] Haste Amulet";
+        }
+        if (run.hasCompass)
+        {
+            more += "  [9] Compass";
         }
 
         if (line == "Held:" && !more.empty())
@@ -721,9 +781,10 @@ int main()
             drawHeldItems(state);
         }
 
-        const std::string panelStatus = state.play.run.seerActive
-            ? minotaurGridStatus(state.play)
-            : state.statusText;
+        const std::string revealed = revealStatus(state.play);
+        const std::string panelStatus = revealed.empty()
+            ? state.statusText
+            : revealed;
 
         const MazePanel::Result panelResult =
             panel.draw(state.draftConfig, state.play.activeConfig, panelStatus, state.stepMode);

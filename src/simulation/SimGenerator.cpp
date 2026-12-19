@@ -359,10 +359,11 @@ void SimGenerator::placeChests(SimState& sim, RNG& rng)
         EntityKind::CuriousLamp,
         EntityKind::SeersMirror,
         EntityKind::TeleportCharm,
-        EntityKind::HasteAmulet
+        EntityKind::HasteAmulet,
+        EntityKind::Compass
     };
 
-    const int kindCount = 8;
+    const int kindCount = 9;
 
     for (int i = kindCount - 1; i > 0; --i)
     {
@@ -370,7 +371,7 @@ void SimGenerator::placeChests(SimState& sim, RNG& rng)
         std::swap(kinds[i], kinds[j]);
     }
 
-    // 75% of the item-kind count, rounded up. Eight kinds means six chests.
+    // 75% of the item-kind count, rounded up. Nine kinds means seven chests.
     const int chestCount = (kindCount * 3 + 3) / 4;
 
     for (int i = 0; i < chestCount; ++i)

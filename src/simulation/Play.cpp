@@ -66,7 +66,8 @@ namespace
             || kind == EntityKind::CuriousLamp
             || kind == EntityKind::SeersMirror
             || kind == EntityKind::TeleportCharm
-            || kind == EntityKind::HasteAmulet;
+            || kind == EntityKind::HasteAmulet
+            || kind == EntityKind::Compass;
     }
 
     bool wallIsClosed(const Cell& cell, Direction direction)
@@ -382,6 +383,7 @@ namespace
             case HeldItem::Mirror:     return run.hasMirror;
             case HeldItem::Teleport:   return run.hasTeleport;
             case HeldItem::Haste:      return run.hasHaste;
+            case HeldItem::Compass:    return run.hasCompass;
         }
 
         return false;
@@ -472,6 +474,12 @@ MoveResult Play::tryPlayerMove(
             result.seerEnded = true;
         }
 
+        if (run.compassActive)
+        {
+            run.compassActive = false;
+            result.compassEnded = true;
+        }
+
         player->facing = direction;
         player->pos = landing;
         result.teleported = true;
@@ -519,6 +527,12 @@ MoveResult Play::tryPlayerMove(
     {
         run.seerActive = false;
         result.seerEnded = true;
+    }
+
+    if (run.compassActive)
+    {
+        run.compassActive = false;
+        result.compassEnded = true;
     }
 
     if (run.phaseArmed)
@@ -601,6 +615,12 @@ UseItemResult Play::tryUseItem(HeldItem item)
             run.hasTeleport = false;
             run.teleportArmed = true;
             result.teleportAfterPhase = run.phaseArmed;
+            result.outcome = UseItemOutcome::Used;
+            return result;
+
+        case HeldItem::Compass:
+            run.hasCompass = false;
+            run.compassActive = true;
             result.outcome = UseItemOutcome::Used;
             return result;
 
@@ -732,6 +752,18 @@ bool Play::tryGetMinotaurPos(CellPos& outPos) const
     return true;
 }
 
+bool Play::tryGetExitPos(CellPos& outPos) const
+{
+    const EntityRecord* exitStair = findActiveKind(sim, EntityKind::ExitStair);
+    if (exitStair == nullptr)
+    {
+        return false;
+    }
+
+    outPos = exitStair->pos;
+    return true;
+}
+
 void Play::resetRun()
 {
     run.lost = false;
@@ -775,9 +807,11 @@ void Play::clearHeldItems()
     run.hasMirror = false;
     run.hasTeleport = false;
     run.hasHaste = false;
+    run.hasCompass = false;
     run.phaseArmed = false;
     run.teleportArmed = false;
     run.seerActive = false;
+    run.compassActive = false;
     run.potionStepsRemaining = 0;
     run.hasteActive = false;
     run.hasteStepsInPair = 0;
@@ -800,6 +834,7 @@ void Play::loseRun()
     run.lost = true;
     run.wallPick = WallPick::None;
     run.seerActive = false;
+    run.compassActive = false;
 }
 
 void Play::grantItem(EntityKind kind, PickupResult& pickup)
@@ -843,6 +878,11 @@ void Play::grantItem(EntityKind kind, PickupResult& pickup)
             break;
         case EntityKind::HasteAmulet:
             run.hasHaste = true;
+            pickup.granted = true;
+            pickup.kind = kind;
+            break;
+        case EntityKind::Compass:
+            run.hasCompass = true;
             pickup.granted = true;
             pickup.kind = kind;
             break;
