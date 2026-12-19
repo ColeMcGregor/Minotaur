@@ -18,7 +18,8 @@ namespace minotaur::simulation {
  * @brief Builds a SimState from maze generation plus initial entity placement.
  *
  * Places an entrance stair, an exit stair, the player on the entrance,
- * one Minotaur, and one of each floor item. Other enemies are not placed.
+ * one Minotaur, and chests that hold a subset of the item kinds.
+ * Other enemies are not placed.
  */
 class SimGenerator
 {
@@ -34,7 +35,7 @@ private:
     static void placePlayerAtEnterStair(SimState& sim, const CellPos& enterPos);
     static CellPos placeExitStair(SimState& sim, const CellPos& enterPos, const SimBuildConfig& config, RNG& rng);
     static void placeMinotaur(SimState& sim, const CellPos& enterPos, const CellPos& exitPos, RNG& rng);
-    static void placeFloorItems(SimState& sim, RNG& rng);
+    static void placeChests(SimState& sim, RNG& rng);
 
     static CellPos randomActiveCell(const world::MazeState& maze, RNG& rng);
 

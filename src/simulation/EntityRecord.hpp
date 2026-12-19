@@ -22,6 +22,9 @@ struct EntityRecord
     bool canAct = false;
     bool blocksMovement = false;
     bool active = true;
+
+    // Item stored in a chest. Other means the chest is empty.
+    EntityKind containedKind = EntityKind::Other;
 };
 
 } // namespace minotaur::simulation

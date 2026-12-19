@@ -1,5 +1,6 @@
 #include "simulation/SimGenerator.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <vector>
 
@@ -84,7 +85,7 @@ SimState SimGenerator::generate(
     const CellPos exitPos = placeExitStair(sim, enterPos, config, rng);
     placePlayerAtEnterStair(sim, enterPos);
     placeMinotaur(sim, enterPos, exitPos, rng);
-    placeFloorItems(sim, rng);
+    placeChests(sim, rng);
 
     return sim;
 }
@@ -348,9 +349,9 @@ CellPos SimGenerator::placeExitStair(
     return pos;
 }
 
-void SimGenerator::placeFloorItems(SimState& sim, RNG& rng)
+void SimGenerator::placeChests(SimState& sim, RNG& rng)
 {
-    const EntityKind kinds[] = {
+    EntityKind kinds[] = {
         EntityKind::Potion,
         EntityKind::PhaseStone,
         EntityKind::EnchantedHammer,
@@ -361,18 +362,18 @@ void SimGenerator::placeFloorItems(SimState& sim, RNG& rng)
         EntityKind::HasteAmulet
     };
 
-    const char* labels[] = {
-        "Potion",
-        "Phase Stone",
-        "Enchanted Hammer",
-        "Jericho Horn",
-        "Curious Lamp",
-        "Seer's Mirror",
-        "Teleport Charm",
-        "Haste Amulet"
-    };
+    const int kindCount = 8;
 
-    for (int i = 0; i < 8; ++i)
+    for (int i = kindCount - 1; i > 0; --i)
+    {
+        const int j = rng.uniformInt(0, i);
+        std::swap(kinds[i], kinds[j]);
+    }
+
+    // 75% of the item-kind count, rounded up. Eight kinds means six chests.
+    const int chestCount = (kindCount * 3 + 3) / 4;
+
+    for (int i = 0; i < chestCount; ++i)
     {
         std::vector<CellPos> candidates;
 
@@ -398,18 +399,19 @@ void SimGenerator::placeFloorItems(SimState& sim, RNG& rng)
 
         if (candidates.empty())
         {
-            throw std::runtime_error("No valid cell available for item placement.");
+            throw std::runtime_error("No valid cell available for chest placement.");
         }
 
         const int idx = rng.uniformInt(0, static_cast<int>(candidates.size()) - 1);
-        addEntity(
+        EntityRecord& chest = addEntity(
             sim,
-            kinds[i],
-            labels[i],
+            EntityKind::Chest,
+            "Chest",
             candidates[idx],
             false,
             false
         );
+        chest.containedKind = kinds[i];
     }
 }
 
