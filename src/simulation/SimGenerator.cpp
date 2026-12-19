@@ -354,17 +354,25 @@ void SimGenerator::placeFloorItems(SimState& sim, RNG& rng)
         EntityKind::Potion,
         EntityKind::PhaseStone,
         EntityKind::EnchantedHammer,
-        EntityKind::JerichoHorn
+        EntityKind::JerichoHorn,
+        EntityKind::CuriousLamp,
+        EntityKind::SeersMirror,
+        EntityKind::TeleportCharm,
+        EntityKind::HasteAmulet
     };
 
     const char* labels[] = {
         "Potion",
         "Phase Stone",
         "Enchanted Hammer",
-        "Jericho Horn"
+        "Jericho Horn",
+        "Curious Lamp",
+        "Seer's Mirror",
+        "Teleport Charm",
+        "Haste Amulet"
     };
 
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 8; ++i)
     {
         std::vector<CellPos> candidates;
 

@@ -41,6 +41,7 @@ namespace
     constexpr int MAZE_ORIGIN_Y = 24;
 
     constexpr int POTION_FREE_STEPS = 4;
+    constexpr int TELEPORT_RANGE = 3;
 
     enum class WallPick
     {
@@ -73,8 +74,18 @@ namespace
         bool hasPhaseStone = false;
         bool hasHammer = false;
         bool hasHorn = false;
+        bool hasLamp = false;
+        bool hasMirror = false;
+        bool hasTeleport = false;
+        bool hasHaste = false;
         bool phaseArmed = false;
+        bool teleportArmed = false;
+        bool seerActive = false;
+        bool hasteActive = false;
+        int hasteStepsInPair = 0;
         int potionStepsRemaining = 0;
+        int lanternClearBonus = 0;
+        int lanternDimBonus = 0;
         WallPick wallPick = WallPick::None;
     };
 
@@ -159,7 +170,11 @@ namespace
         return kind == minotaur::EntityKind::Potion
             || kind == minotaur::EntityKind::PhaseStone
             || kind == minotaur::EntityKind::EnchantedHammer
-            || kind == minotaur::EntityKind::JerichoHorn;
+            || kind == minotaur::EntityKind::JerichoHorn
+            || kind == minotaur::EntityKind::CuriousLamp
+            || kind == minotaur::EntityKind::SeersMirror
+            || kind == minotaur::EntityKind::TeleportCharm
+            || kind == minotaur::EntityKind::HasteAmulet;
     }
 
     bool wallIsClosed(const Cell& cell, Direction direction)
@@ -194,8 +209,18 @@ namespace
         state.hasPhaseStone = false;
         state.hasHammer = false;
         state.hasHorn = false;
+        state.hasLamp = false;
+        state.hasMirror = false;
+        state.hasTeleport = false;
+        state.hasHaste = false;
         state.phaseArmed = false;
+        state.teleportArmed = false;
+        state.seerActive = false;
         state.potionStepsRemaining = 0;
+        state.hasteActive = false;
+        state.hasteStepsInPair = 0;
+        state.lanternClearBonus = 0;
+        state.lanternDimBonus = 0;
         state.wallPick = WallPick::None;
     }
 
@@ -556,6 +581,7 @@ namespace
     {
         state.lost = true;
         state.wallPick = WallPick::None;
+        state.seerActive = false;
         state.statusText = "The Minotaur caught you.";
     }
 
@@ -583,6 +609,8 @@ namespace
 
     void stepMinotaur(HarnessState& state, minotaur::RNG& rng, const LanternConfig& lantern)
     {
+        state.hasteStepsInPair = 0;
+
         EntityRecord* minotaur = findActiveKind(state.activeSim, minotaur::EntityKind::Minotaur);
         EntityRecord* player = findActiveKind(state.activeSim, minotaur::EntityKind::Player);
 
@@ -628,6 +656,81 @@ namespace
         finishChaseIfArrived(state, minotaur->pos, player->pos);
     }
 
+    void endSeerOnMove(HarnessState& state)
+    {
+        if (!state.seerActive)
+        {
+            return;
+        }
+
+        state.seerActive = false;
+        state.statusText = "The mirror goes dark.";
+    }
+
+    std::string minotaurGridStatus(const HarnessState& state)
+    {
+        for (const EntityRecord& entity : state.activeSim.entities)
+        {
+            if (!entity.active || entity.kind != minotaur::EntityKind::Minotaur)
+            {
+                continue;
+            }
+
+            return "Minotaur at ("
+                + std::to_string(entity.pos.x)
+                + ", "
+                + std::to_string(entity.pos.y)
+                + ").";
+        }
+
+        return "The Seer's Mirror finds no Minotaur.";
+    }
+
+    // Open cells only, at most TELEPORT_RANGE. Stops before a closed wall,
+    // an inactive cell, or the Minotaur. Does not enter those cells.
+    int teleportDistance(
+        const HarnessState& state,
+        const CellPos& from,
+        Direction direction,
+        CellPos& outPos
+    )
+    {
+        int x = from.x;
+        int y = from.y;
+        int moved = 0;
+
+        for (int step = 0; step < TELEPORT_RANGE; ++step)
+        {
+            int nextX = 0;
+            int nextY = 0;
+
+            if (!MazeTraversal::tryStep(state.activeSim.maze, x, y, direction, nextX, nextY))
+            {
+                break;
+            }
+
+            if (cellHasActiveKind(state.activeSim, CellPos{nextX, nextY}, minotaur::EntityKind::Minotaur))
+            {
+                break;
+            }
+
+            x = nextX;
+            y = nextY;
+            ++moved;
+        }
+
+        outPos = CellPos{x, y};
+        return moved;
+    }
+
+    LanternConfig playerLantern(const HarnessState& state, const LanternConfig& base)
+    {
+        LanternConfig lantern = base;
+        lantern.clearRadius += state.lanternClearBonus;
+        lantern.dimRadius += state.lanternDimBonus;
+        return lantern;
+    }
+
     void pickupItemsAt(HarnessState& state, const CellPos& pos)
     {
         for (EntityRecord& entity : state.activeSim.entities)
@@ -657,6 +760,22 @@ namespace
                     state.hasHorn = true;
                     state.statusText = "You picked up a Jericho Horn. Press 4 to use it.";
                     break;
+                case minotaur::EntityKind::CuriousLamp:
+                    state.hasLamp = true;
+                    state.statusText = "You picked up a Curious Lamp. Press 5 to use it.";
+                    break;
+                case minotaur::EntityKind::SeersMirror:
+                    state.hasMirror = true;
+                    state.statusText = "You picked up a Seer's Mirror. Press 6 to use it.";
+                    break;
+                case minotaur::EntityKind::TeleportCharm:
+                    state.hasTeleport = true;
+                    state.statusText = "You picked up a Teleport Charm. Press 7 to arm it.";
+                    break;
+                case minotaur::EntityKind::HasteAmulet:
+                    state.hasHaste = true;
+                    state.statusText = "You picked up a Haste Amulet. Press 8 to use it.";
+                    break;
                 default:
                     break;
             }
@@ -678,6 +797,18 @@ namespace
 
             state.statusText = "The potion fades. The Minotaur takes one step.";
         }
+        else if (state.hasteActive)
+        {
+            ++state.hasteStepsInPair;
+
+            if (state.hasteStepsInPair < 2)
+            {
+                state.statusText = "Haste: one more step before the Minotaur moves.";
+                return;
+            }
+
+            state.statusText = "The Minotaur takes one step.";
+        }
 
         stepMinotaur(state, rng, lantern);
     }
@@ -698,6 +829,39 @@ namespace
         EntityRecord* player = findActiveKind(state.activeSim, minotaur::EntityKind::Player);
         if (player == nullptr)
         {
+            return;
+        }
+
+        if (state.teleportArmed && !state.phaseArmed)
+        {
+            state.teleportArmed = false;
+
+            CellPos landing = player->pos;
+            const int moved = teleportDistance(state, player->pos, direction, landing);
+
+            if (moved <= 0)
+            {
+                state.statusText = "The Teleport Charm finds no open cell that way.";
+                return;
+            }
+
+            endSeerOnMove(state);
+            player->facing = direction;
+            player->pos = landing;
+            state.statusText = "You teleported "
+                + std::to_string(moved)
+                + (moved == 1 ? " cell " : " cells ")
+                + directionName(direction)
+                + ".";
+            pickupItemsAt(state, player->pos);
+
+            if (cellHasActiveKind(state.activeSim, player->pos, minotaur::EntityKind::ExitStair))
+            {
+                generateMaze(state, rng, state.activeConfig, true, true);
+                return;
+            }
+
+            afterPlayerAction(state, rng, lantern);
             return;
         }
 
@@ -723,6 +887,8 @@ namespace
         {
             return;
         }
+
+        endSeerOnMove(state);
 
         if (state.phaseArmed)
         {
@@ -892,6 +1058,75 @@ namespace
             beginWallPick(state, WallPick::Horn);
             return;
         }
+
+        if (IsKeyPressed(KEY_FIVE) || IsKeyPressed(KEY_KP_5))
+        {
+            if (!state.hasLamp)
+            {
+                state.statusText = "You are not holding a Curious Lamp.";
+                return;
+            }
+
+            state.hasLamp = false;
+            state.lanternClearBonus += 1;
+            state.lanternDimBonus += 1;
+            state.statusText = "The Curious Lamp burns brighter for the rest of this maze.";
+            return;
+        }
+
+        if (IsKeyPressed(KEY_SIX) || IsKeyPressed(KEY_KP_6))
+        {
+            if (!state.hasMirror)
+            {
+                state.statusText = "You are not holding a Seer's Mirror.";
+                return;
+            }
+
+            state.hasMirror = false;
+            state.seerActive = true;
+            state.statusText = minotaurGridStatus(state);
+            return;
+        }
+
+        if (IsKeyPressed(KEY_SEVEN) || IsKeyPressed(KEY_KP_7))
+        {
+            if (!state.hasTeleport)
+            {
+                state.statusText = "You are not holding a Teleport Charm.";
+                return;
+            }
+
+            state.hasTeleport = false;
+            state.teleportArmed = true;
+            state.statusText = state.phaseArmed
+                ? "Teleport Charm ready. It follows the Phase Stone step."
+                : "Teleport Charm ready. The next arrow or WASD chooses a direction.";
+            return;
+        }
+
+        if (IsKeyPressed(KEY_EIGHT) || IsKeyPressed(KEY_KP_8))
+        {
+            if (!state.hasHaste)
+            {
+                state.statusText = "You are not holding a Haste Amulet.";
+                return;
+            }
+
+            state.hasHaste = false;
+
+            if (state.hasteActive)
+            {
+                state.statusText = "Haste is already set. Turns stay two steps, then one Minotaur step.";
+                return;
+            }
+
+            state.hasteActive = true;
+            state.hasteStepsInPair = 0;
+            state.statusText = state.potionStepsRemaining > 0
+                ? "Haste is set. After the potion, you take two steps for each Minotaur step."
+                : "Haste is set for this maze. Take two steps, then the Minotaur takes one.";
+            return;
+        }
     }
 
     void drawHeldItems(const HarnessState& state)
@@ -916,26 +1151,69 @@ namespace
         {
             line += "  [4] Jericho Horn";
         }
-        if (!state.hasPotion && !state.hasPhaseStone && !state.hasHammer && !state.hasHorn)
+
+        std::string more;
+        if (state.hasLamp)
+        {
+            more += "  [5] Curious Lamp";
+        }
+        if (state.hasMirror)
+        {
+            more += "  [6] Seer's Mirror";
+        }
+        if (state.hasTeleport)
+        {
+            more += "  [7] Teleport Charm";
+        }
+        if (state.hasHaste)
+        {
+            more += "  [8] Haste Amulet";
+        }
+
+        if (line == "Held:" && !more.empty())
+        {
+            line += more;
+            more.clear();
+        }
+        else if (line == "Held:" && more.empty())
         {
             line += "  none";
         }
 
         DrawText(line.c_str(), x, y, 20, RAYWHITE);
 
+        int hintY = y + 24;
+        if (!more.empty())
+        {
+            DrawText(more.c_str(), x, y + 24, 20, RAYWHITE);
+            hintY = y + 48;
+        }
+
         if (state.phaseArmed)
         {
-            DrawText("Phase Stone ready.", x, y + 24, 20, Color{70, 170, 210, 255});
+            DrawText("Phase Stone ready.", x, hintY, 20, Color{70, 170, 210, 255});
         }
         else if (state.potionStepsRemaining > 0)
         {
             const std::string potionLine =
                 "Potion steps left: " + std::to_string(state.potionStepsRemaining);
-            DrawText(potionLine.c_str(), x, y + 24, 20, Color{180, 40, 40, 255});
+            DrawText(potionLine.c_str(), x, hintY, 20, Color{180, 40, 40, 255});
         }
         else if (state.wallPick != WallPick::None)
         {
-            DrawText("Choose a wall side with arrows or WASD.", x, y + 24, 20, Color{210, 175, 55, 255});
+            DrawText("Choose a wall side with arrows or WASD.", x, hintY, 20, Color{210, 175, 55, 255});
+        }
+        else if (state.hasteActive)
+        {
+            DrawText("Haste: two steps, then the Minotaur.", x, hintY, 20, Color{50, 170, 90, 255});
+        }
+        else if (state.teleportArmed)
+        {
+            DrawText("Teleport Charm ready.", x, hintY, 20, Color{140, 90, 200, 255});
+        }
+        else if (state.lanternClearBonus > 0)
+        {
+            DrawText("Lantern widened for this maze.", x, hintY, 20, Color{240, 220, 120, 255});
         }
     }
 
@@ -1003,27 +1281,32 @@ int main()
             CellPos playerPos;
             if (tryGetPlayerPos(state.activeSim, playerPos))
             {
+                const LanternConfig sight = playerLantern(state, lanternConfig);
                 entityRenderer.drawEntities(
                     state.activeSim.entities,
                     MAZE_ORIGIN_X,
                     MAZE_ORIGIN_Y,
                     playerPos,
-                    lanternConfig
+                    sight
                 );
                 shaderRenderer.draw(
                     state.activeSim.maze,
                     playerPos,
                     MAZE_ORIGIN_X,
                     MAZE_ORIGIN_Y,
-                    lanternConfig
+                    sight
                 );
             }
 
             drawHeldItems(state);
         }
 
+        const std::string panelStatus = state.seerActive
+            ? minotaurGridStatus(state)
+            : state.statusText;
+
         const MazePanel::Result panelResult =
-            panel.draw(state.draftConfig, state.activeConfig, state.statusText, state.stepMode);
+            panel.draw(state.draftConfig, state.activeConfig, panelStatus, state.stepMode);
 
         if (panelResult.generatePressed)
         {

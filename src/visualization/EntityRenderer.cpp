@@ -34,7 +34,11 @@ namespace
         return kind == EntityKind::Potion
             || kind == EntityKind::PhaseStone
             || kind == EntityKind::EnchantedHammer
-            || kind == EntityKind::JerichoHorn;
+            || kind == EntityKind::JerichoHorn
+            || kind == EntityKind::CuriousLamp
+            || kind == EntityKind::SeersMirror
+            || kind == EntityKind::TeleportCharm
+            || kind == EntityKind::HasteAmulet;
     }
 
     Color itemColor(EntityKind kind)
@@ -49,6 +53,14 @@ namespace
                 return Color{150, 100, 45, 255};
             case EntityKind::JerichoHorn:
                 return Color{210, 175, 55, 255};
+            case EntityKind::CuriousLamp:
+                return Color{240, 220, 120, 255};
+            case EntityKind::SeersMirror:
+                return Color{170, 190, 210, 255};
+            case EntityKind::TeleportCharm:
+                return Color{140, 90, 200, 255};
+            case EntityKind::HasteAmulet:
+                return Color{50, 170, 90, 255};
             default:
                 return Color{200, 200, 200, 255};
         }
@@ -66,6 +78,14 @@ namespace
                 return "H";
             case EntityKind::JerichoHorn:
                 return "J";
+            case EntityKind::CuriousLamp:
+                return "L";
+            case EntityKind::SeersMirror:
+                return "M";
+            case EntityKind::TeleportCharm:
+                return "T";
+            case EntityKind::HasteAmulet:
+                return "A";
             default:
                 return "?";
         }
