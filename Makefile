@@ -13,6 +13,7 @@ SRC = \
 	src/world/MazeStepPrinter.cpp \
 	src/simulation/SimGenerator.cpp \
 	src/simulation/Play.cpp \
+	src/simulation/ItemUse.cpp \
 	src/visualization/EntityRenderer.cpp \
 	src/visualization/ShaderRenderer.cpp \
 	src/core/RNG.cpp

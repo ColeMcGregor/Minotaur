@@ -4,7 +4,9 @@
 #include <vector>
 
 #include "core/RNG.hpp"
-#include "simulation/RunState.hpp"
+#include "simulation/Entity.hpp"
+#include "simulation/ItemUse.hpp"
+#include "simulation/PlayTypes.hpp"
 #include "simulation/SimState.hpp"
 #include "world/Cell.hpp"
 #include "world/MazeBuildConfig.hpp"
@@ -22,12 +24,6 @@ struct GenerateResult
 {
     bool ok = false;
     std::string error;
-};
-
-struct PickupResult
-{
-    bool granted = false;
-    EntityKind kind = EntityKind::Other;
 };
 
 struct AftermathResult
@@ -58,32 +54,6 @@ struct MoveResult
     AftermathResult after{};
 };
 
-enum class UseItemOutcome
-{
-    Ignored,
-    NotHolding,
-    Used,
-    BeganWallPick,
-    HasteAlreadyActive
-};
-
-struct UseItemResult
-{
-    UseItemOutcome outcome = UseItemOutcome::Ignored;
-    HeldItem item = HeldItem::Potion;
-    bool hasteDuringPotion = false;
-    bool teleportAfterPhase = false;
-};
-
-enum class WallPickOutcome
-{
-    Ignored,
-    Cancelled,
-    RejectedClosed,
-    RejectedOpen,
-    Applied
-};
-
 struct WallPickResult
 {
     WallPickOutcome outcome = WallPickOutcome::Ignored;
@@ -93,16 +63,15 @@ struct WallPickResult
 };
 
 /**
- * @brief Owns live play: generation, turns, items, chase, win, and loss.
+ * @brief Owns live play: generation, player step, Minotaur step, and the order between them.
  *
- * Mutates SimState and MazeState. The harness supplies input and reads the
- * result to choose status text.
+ * Item pickup and use go through ItemUse. The harness supplies input and reads
+ * queries plus result structs to choose status text and drawing.
  */
 class Play
 {
 public:
     SimState sim{};
-    RunState run{};
     std::vector<world::MazeStep> steps{};
     world::MazeBuildConfig activeConfig{};
     bool hasGeneratedMaze = false;
@@ -131,16 +100,22 @@ public:
     bool tryGetMinotaurPos(CellPos& outPos) const;
     bool tryGetExitPos(CellPos& outPos) const;
 
-private:
-    void resetRun();
-    void clearHeldItems();
-    void resetMinotaurSearch();
-    void loseRun();
+    bool isLost() const;
+    WallPick currentWallPick() const;
+    bool seerActive() const;
+    bool compassActive() const;
+    int lanternClearBonus() const;
+    int lanternDimBonus() const;
+    const Entity* playerEntity() const;
 
-    void grantItem(EntityKind kind, PickupResult& pickup);
-    void pickupItemsAt(const CellPos& pos, PickupResult& pickup);
+private:
+    bool lost = false;
+
+    void resetRun();
+    void loseRun();
     AftermathResult afterPlayerAction(RNG& rng, const SightRadii& sight);
     void stepMinotaur(RNG& rng, const SightRadii& sight);
+    void resetMinotaurSearch();
 };
 
 } // namespace minotaur::simulation

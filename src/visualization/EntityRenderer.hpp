@@ -5,7 +5,7 @@
 #include "raylib.h"
 
 #include "simulation/CellPos.hpp"
-#include "simulation/EntityRecord.hpp"
+#include "simulation/Entity.hpp"
 #include "visualization/MazeRenderer.hpp"
 #include "visualization/ShaderRenderer.hpp"
 
@@ -29,7 +29,7 @@ public:
     EntityRenderer& operator=(const EntityRenderer&) = delete;
 
     void drawEntities(
-        const std::vector<simulation::EntityRecord>& entities,
+        const std::vector<simulation::Entity>& entities,
         int originX,
         int originY,
         const simulation::CellPos& viewPos,
@@ -54,13 +54,13 @@ private:
     // Texture2D skellyTexture_{};    // Skelly
 
     void drawEntity(
-        const simulation::EntityRecord& entity,
+        const simulation::Entity& entity,
         int originX,
         int originY
     ) const;
 
     const Texture2D* textureFor(
-        const simulation::EntityRecord& entity
+        const simulation::Entity& entity
     ) const;
 };
 

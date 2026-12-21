@@ -6,7 +6,7 @@
 #include "core/RNG.hpp"
 
 #include "simulation/CellPos.hpp"
-#include "simulation/EntityRecord.hpp"
+#include "simulation/Entity.hpp"
 #include "simulation/SimBuildConfig.hpp"
 #include "simulation/SimState.hpp"
 
@@ -39,7 +39,7 @@ private:
 
     static CellPos randomActiveCell(const world::MazeState& maze, RNG& rng);
 
-    static EntityRecord& addEntity(
+    static Entity& addEntity(
         SimState& sim,
         EntityKind kind,
         const std::string& label,
@@ -48,7 +48,7 @@ private:
         bool blocksMovement
     );
 
-    static EntityRecord::Id nextEntityId(SimState& sim);
+    static Entity::Id nextEntityId(SimState& sim);
 };
 
 } // namespace minotaur::simulation
